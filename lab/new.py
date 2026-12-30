@@ -79,6 +79,9 @@ def wait_started(p):
 def judge(what): 
     r = sh('. /lab/machine.sh; bash /case/'+what, env=env, timeout=600); return [l for l in r.stdout.splitlines() if l.split(' ')[0] in ('PASS','FAIL','ALIVE','DEAD')]
 first = None; HALF = '-half' in sys.argv                                  # -half: the firm's people try only half of what they use before opening
+def look(rnd):                                                       # a failure must explain itself
+    r = sh('curl -s -i -m 5 http://localhost/ | head -12; tail -n 4 /work/new/var/log/apache2/*.log /work/new/var/log/nginx/*.log /work/svc-*.log; ls -la /work/new/etc/apache2/sites-enabled /work/new/etc/nginx/sites-enabled; tail -n 6 /work/gate.log; uptime; free -m | sed -n 2p', timeout=60)
+    print('LOOK', rnd, r.stdout[:5000]); sys.stdout.flush()
 told = ''
 def learn(rnd):
     q = questions(); new = [i for i in q if i not in answers or set(q[i]['names']) - set(answers[i].get('seen',[]))]
@@ -90,7 +93,7 @@ def visible():
     global stale
     want = [n for i, q in questions().items() if answers.get(i, {}).get('say') == 'yes' for n in q['names'] if n.startswith('/') and '\n' not in n and n not in answers[i].get('except', []) and os.path.isfile(G.OLD+n) and not n.startswith(('/etc/cron','/var/spool/cron','/etc/systemd'))]
     for k in range(40):
-        sh('sync; echo 2 > /proc/sys/vm/drop_caches'); miss = [n for n in want if not os.path.lexists(ROOT+n)]
+        sh('echo 2 > /proc/sys/vm/drop_caches'); miss = [n for n in want if not os.path.lexists(ROOT+n)]
         if not miss: return
         stale += 1; time.sleep(.05)
     log.append({'round':0,'phase':'never became visible: '+', '.join(miss[:5]),'new':0,'seconds':round(time.time()-T0,1)})
@@ -101,6 +104,7 @@ for rnd in range(1, 13):                                                  # behi
     out = start(); d = judge('test.sh daily'); card.round(answers, crossed()); new = learn(rnd); ok = not out and all(l.startswith('PASS') for l in d)
     log.append({'round':rnd,'phase':'closed','new':new,'services_ok':ok,'seconds':round(time.time()-T0,1)}); services(False)
     if ok and first is None: first = round(time.time()-T0,1)
+    if not new and not ok: look(rnd)
     if not new: break
 open(STATE+'/open','w').write('open'); res = {}                           # the door is opened; strangers come too, and the monthly job runs
 for rnd in range(rnd+1, rnd+9):
