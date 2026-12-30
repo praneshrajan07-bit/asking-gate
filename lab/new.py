@@ -69,7 +69,7 @@ def crossed():
 env = {**os.environ,'ROOT':ROOT}
 def services(up):
     if up: return subprocess.Popen(['bash','-c','. /lab/machine.sh; start_services /case/operator.json; echo STARTED; wait'], env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, start_new_session=True)
-    sh("for p in $(ls /proc | grep -E '^[0-9]+$'); do r=$(readlink /proc/$p/root 2>/dev/null); [ \"$r\" = /work/new ] && kill -TERM $p; done; for k in 1 2 3 4 5 6 7 8 9 10 11 12; do sleep .2; n=0; for p in $(ls /proc | grep -E '^[0-9]+$'); do [ \"$(readlink /proc/$p/root 2>/dev/null)\" = /work/new ] && n=1; done; [ $n = 0 ] && break; done; for p in $(ls /proc | grep -E '^[0-9]+$'); do r=$(readlink /proc/$p/root 2>/dev/null); [ \"$r\" = /work/new ] && kill -KILL $p; done; true")
+    sh("for p in $(ls /proc | grep -E '^[0-9]+$'); do r=$(readlink /proc/$p/root 2>/dev/null); [ \"$r\" = /work/new ] && kill -TERM $p; done; for k in 1 2 3 4 5 6 7 8 9 10 11 12; do sleep .2; n=0; for p in $(ls /proc | grep -E '^[0-9]+$'); do [ \"$(readlink /proc/$p/root 2>/dev/null)\" = /work/new ] && n=1; done; [ $n = 0 ] && break; done; for p in $(ls /proc | grep -E '^[0-9]+$'); do r=$(readlink /proc/$p/root 2>/dev/null); [ \"$r\" = /work/new ] && kill -KILL $p; done; find /work/new/run -name '*.pid' -delete; true")
 def wait_started(p):
     out = []
     for l in p.stdout:
