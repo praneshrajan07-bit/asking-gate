@@ -1,0 +1,13 @@
+#!/bin/bash
+# månedsrapport. perioden står i oppsett/periode.txt og flyttes fram når rapporten er laget
+set -e
+per=$(cat oppsett/periode.txt)
+[ "$1" = --med-mva ] || { echo "husk --med-mva" >&2; exit 2; }
+sats=$(xmlstarlet sel -t -v "/satser/sats[@kode='3']/@prosent" "$SATSER")
+fra=$(date -d "$per-01" +%s); til=$(date -d "$per-01 +1 month" +%s)
+linjer=$(sqlite3 -separator ';' "file:$BASE?mode=ro" "SELECT x.navn, count(*), sum(b.sum) FROM bookinger b JOIN baater x ON x.id=b.baat WHERE b.start>=$fra AND b.start<$til GROUP BY x.navn ORDER BY x.navn")
+[ -n "$linjer" ]
+tmp=$(mktemp)
+gawk -F';' -v sats="$sats" '{ mva = $3 * sats / (100 + sats); printf "%s: %d turer, %d kr, herav mva %.2f\n", $1, $2, $3, mva; s += $3 } END { printf "Sum: %d kr\n", s }' <<<"$linjer" > "$tmp"
+sed -e "s/%%MND%%/$(date -d "$per-01" '+%B %Y')/" -e "/%%LINJER%%/{r $tmp" -e 'd}' "$MAL" > "rapport-$per.txt"
+rm -f "$tmp"; date -d "$per-01 +1 month" +%Y-%m > oppsett/periode.txt

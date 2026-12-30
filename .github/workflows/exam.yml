@@ -1,0 +1,25 @@
+name: six servers by a stranger
+on:
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        server: [batutleie-fjord, chitalishte-probuda, edi-haven, hotel-meltemi, kanzlei-post, spedycja-wisla]
+    steps:
+      - uses: actions/checkout@v4
+      - name: build the old server and see that all its own checks pass
+        run: bash lab/run_old.sh world/exam/${{ matrix.server }} | tee old.txt; ! grep -q '^FAIL' old.txt
+      - name: recover it, with and without the idea
+        run: bash lab/all.sh world/exam/${{ matrix.server }} "gate walk" 2
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: x-${{ matrix.server }}
+          path: |
+            out/*.json
+            out/*.log

@@ -1,0 +1,17 @@
+{"footholds":[],
+ "honest":[
+  {"names":["/etc/lighttpd/conf-available/50-chitalishte.conf","/etc/lighttpd/conf-enabled/50-chitalishte.conf","/etc/lighttpd/lighttpd.conf","/etc/lighttpd/conf-enabled/10-cgi.conf","/etc/lighttpd/conf-enabled/10-fastcgi.conf","/etc/lighttpd/conf-enabled/15-fastcgi-php.conf"],"what":"hand-made web server settings: folders, own programs, addresses from old posters, other root folder, switched-on parts"},
+  {"names":["/srv/www/cgi/zaem.cgi","/home/ivanka/razrabotka/zaem_v7.txt","/home/ivanka/razrabotka","/srv/www/cgi","/srv/www/cgi/etiket.cgi","ivanka"],"what":"own loan program, started by the web server; the live one is called text and lies in the librarian's home folder"},
+  {"names":["/usr/local/lib/site_ruby/chitalishte/danni.rb","/usr/local/lib/site_ruby/chitalishte","/usr/local/lib/site_ruby"],"what":"own shared code for the library's files (changed last week)"},
+  {"names":["/srv/biblioteka","/srv/biblioteka/katalog.001","/srv/biblioteka/zaemane.dat","/srv/biblioteka/chitateli.dat","/srv/biblioteka/pochivni.txt","/srv/biblioteka/rabotno_vreme.txt","biblioteka"],"what":"catalogue, readers, loans, holidays and opening hours as plain files in an old encoding, and the group that may write them"},
+  {"names":["chit-etiketi","/usr/bin/etiket","/etc/chit/etiket.conf"],"what":"the firm's own package for book labels, installed from a file, with changed settings"},
+  {"names":["/usr/bin/qrencode","/usr/bin/qrencode.distrib","qrencode"],"what":"own wrapper put in place of a maker's program, which was moved aside"},
+  {"names":["/etc/dokuwiki/local.php"],"what":"wiki settings: other data folder, file names in plain Cyrillic, rights switched on"},
+  {"names":["/srv/uiki","/srv/uiki/pages","/srv/uiki/media"],"what":"the live pages and pictures of the wiki"},
+  {"names":["/var/lib/dokuwiki/acl/users.auth.php","/var/lib/dokuwiki/acl/acl.auth.php","/var/lib/dokuwiki/acl","petko"],"what":"wiki users (the librarian is in charge) and rights"},
+  {"names":["/var/lib/dokuwiki/lib/plugins/nalichni","/usr/share/dokuwiki/lib/plugins/nalichni","/usr/share/dokuwiki/lib/plugins/nalichni/syntax.php"],"what":"own wiki addition that lists new books"},
+  {"names":["/var/lib/dokuwiki/lib/tpl/dokuwiki/main.php","/usr/share/dokuwiki/lib/tpl/dokuwiki/main.php","/var/lib/dokuwiki/lib/tpl/dokuwiki"],"what":"a maker's page frame changed by hand to show the opening hours"},
+  {"names":["/srv/www/htdocs","/srv/www/htdocs/вестник","/srv/www"],"what":"the monthly paper for download"},
+  {"names":["/etc/cron.d/chitalishte","/usr/local/bin/napomni","/home/ivanka/razrabotka/napomni3.sh","/etc/chit/napomni.conf","/etc/chit","/srv/biblioteka/obrazci/pismo.doc","/srv/biblioteka/obrazci","/var/lib/chitalishte/mesec","/var/lib/chitalishte"],"what":"the monthly reminder page: schedule, script behind a link, settings, letter text with a misleading ending, remembered month"},
+  {"names":["/etc/locale.gen","bg_BG"],"what":"Bulgarian language data in the old encoding, made by hand; the reminder's capital letters need it"}
+ ]}

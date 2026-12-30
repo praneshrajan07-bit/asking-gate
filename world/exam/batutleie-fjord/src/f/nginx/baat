@@ -1,0 +1,8 @@
+server {
+    listen 80 default_server;     # nettbrettene på brygga bruker bare adressen
+    server_name utleie.fjordbaat.example;
+    root /srv/baat/current/offentlig;
+    location /bilder/ { alias /var/lib/baat/bilder/; }
+    location /turer/  { alias /srv/baat/shared/turer/; }
+    location / { include /etc/nginx/baat/videre.inc; proxy_pass http://127.0.0.1:3107; }
+}

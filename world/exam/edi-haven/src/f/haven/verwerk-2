@@ -1,0 +1,34 @@
+#!/usr/bin/perl
+# haalt bestellingen op uit de bakken van de leveranciers, werkt de voorraad bij en zet een antwoord klaar
+use strict; use warnings;
+use Config::IniFiles; use Text::CSV; use Encode; use File::Copy; use Haven::Voorraad;
+umask 0027; $| = 1;
+my $ini = Config::IniFiles->new(-file => '/etc/haven/edi.ini') or die "edi.ini: @Config::IniFiles::errors";
+my ($bak, $tab, $arch) = map { $ini->val('algemeen', $_) } qw(bakken tabel archief);
+sub artikelen {
+    my %a; my $csv = Text::CSV->new({ sep_char => ';', binary => 1 });
+    open(my $f, '<:encoding(cp1254)', $tab) or die "tabel: $!";
+    while (my $r = $csv->getline($f)) { $a{"$r->[0]/$r->[1]"} = { eigen => $r->[2], naam => $r->[3], prijs => $r->[4] } }
+    return \%a;
+}
+while (1) {
+    for my $lev (grep { $_ ne 'algemeen' } $ini->Sections) {
+        for my $f (glob("$bak/$lev/in/*.edi")) {
+            next if time - (stat $f)[9] < 1;
+            my @regels = `/usr/local/bin/edi2vast --lev=$lev < $f`; if ($?) { print "fout in $f\n"; move($f, "$arch/fout/"); next }
+            my ($a, $order, @uit) = (artikelen(), '');
+            for (@regels) {
+                my ($srt, $o, $art, $n, $c) = /^(.).{10}(.{12})(.{14})(\d{6})(.)$/ or next; s/\s+$// for $o, $art; $order = $o; my $x = $a->{"$lev/$art"};
+                # 23-12: molen wil kunnen annuleren (soort A), dan komt het terug op voorraad
+                my $rest = $x ? Haven::Voorraad::mutatie($x->{eigen}, $srt eq 'A' ? $n : -$n, $lev) : undef;
+                push @uit, defined $rest ? sprintf('%s;%s;%d;%s;%s', $x->{eigen}, $x->{naam}, $n, $srt eq 'A' ? 'GEANNULEERD' : $rest >= 0 ? 'BEVESTIGD' : 'NALEVERING', $c) : sprintf('?;%s;%d;ONBEKEND;-', $art, $n);
+            }
+            open(my $u, '>:encoding(' . $ini->val($lev, 'tekenset', 'utf-8') . ')', "$bak/$lev/uit/.tmp") or die "uit: $!";
+            print $u join("\r\n", decode('utf-8', $ini->val($lev, 'aanhef')), "ORDER $order", @uit), "\r\n"; close $u;
+            rename "$bak/$lev/uit/.tmp", "$bak/$lev/uit/ANTW_$order.txt";
+            my @t = localtime; my $d = sprintf('%s/%04d-%02d', $arch, $t[5] + 1900, $t[4] + 1); mkdir $d;
+            open(my $v, '>', "$d/$lev-$order.vast"); print $v @regels; close $v; move($f, "$d/");
+        }
+    }
+    sleep 1;
+}

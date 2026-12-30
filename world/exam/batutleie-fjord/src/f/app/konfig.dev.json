@@ -1,0 +1,1 @@
+{ "port": 3000, "db": "dev.db", "sms": "/tmp", "skader": "/tmp", "nokkel": "test", "hilsen": { "nb": "TEST" } }

@@ -1,0 +1,17 @@
+#!/usr/bin/perl
+# scanners in de loods: V <artikel>  = hoeveel  /  M <artikel> <+-n> <wie> = mutatie
+use strict; use warnings; use IO::Socket::INET; use Haven::Voorraad;
+$SIG{CHLD} = 'IGNORE';
+my $s = IO::Socket::INET->new(LocalPort => 7025, Listen => 20, ReuseAddr => 1) or die "poort: $!";
+while (1) {
+    my $c = $s->accept or next;
+    my $pid = fork; if ($pid) { close $c; next }
+    $c->autoflush(1);
+    while (my $l = <$c>) {
+        $l =~ s/\s+$//;
+        if    ($l =~ /^V (\S+)$/) { my $n = Haven::Voorraad::stand($1); print $c defined $n ? "$1;$n\n" : "ONBEKEND $1\n" }
+        elsif ($l =~ /^M (\S+) ([+-]\d+) (\S+)$/) { my $n = Haven::Voorraad::mutatie($1, $2, $3); print $c defined $n ? "OK $n\n" : "ONBEKEND $1\n" }
+        else  { print $c "?\n" }
+    }
+    exit 0;
+}

@@ -1,0 +1,3 @@
+{"services":[
+  {"name":"site","run":"install -d -o www-data -g www-data /run/lighttpd && exec lighttpd -D -f /etc/lighttpd/lighttpd.conf","user":"root","port":80}
+]}

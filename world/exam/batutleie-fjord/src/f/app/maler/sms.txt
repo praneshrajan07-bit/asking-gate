@@ -1,0 +1,1 @@
+Hei {{navn}}! {{baat}} er bestilt {{dato}} kl. {{tid}}. Ref {{ref}}, å betale {{sum}} kr.

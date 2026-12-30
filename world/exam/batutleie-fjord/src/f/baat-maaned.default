@@ -1,0 +1,4 @@
+# Ingrid 2024
+BASE=/srv/baat/shared/data/bookinger.tmp
+MAL=/usr/local/share/baat/rapport.mal
+SATSER=/srv/regnskap/oppsett/mva.xml

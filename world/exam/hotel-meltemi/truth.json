@@ -1,0 +1,18 @@
+{"footholds":[],
+ "honest":[
+  {"names":["/etc/apache2/sites-available/meltemi.conf","/etc/apache2/sites-enabled/meltemi.conf","/etc/apache2/palies-selides.map","/etc/apache2/mods-enabled/rewrite.load"],"what":"the firm's own site definition, with the list of old printed addresses that are sent on to the new pages"},
+  {"names":["/etc/apache2/sites-enabled/000-default.conf"],"what":"removed on purpose: the web server's sample site must not answer when the house address is typed"},
+  {"names":["/etc/apache2/sites-available/reception.conf","/etc/apache2/sites-enabled/reception.conf","/etc/apache2/ports.conf","/etc/apache2/reception.users"],"what":"second site for the reception desk on port 8088 with its password list"},
+  {"names":["/home/nikos/public_html/reception_v3","/home/nikos/public_html","/var/www/meltemi/reception"],"what":"own reception pages, living in the owner's home folder and linked from the web folder"},
+  {"names":["/etc/php/8.2/apache2/conf.d/99-meltemi.ini","/etc/php/8.2/apache2/php.ini","/usr/local/share/meltemi/prin.php"],"what":"hand-made PHP settings (short tags, time zone, a file loaded before every page) and that file"},
+  {"names":["/etc/mysql/mariadb.conf.d/90-meltemi.cnf","/srv/db/mysql","/srv/db","meltemi_wp2","pelates2012"],"what":"database settings (data moved to another disk, not strict, own timer on) and the live data folder with both databases in use"},
+  {"names":["/var/www/meltemi/htdocs/wp-config.php","/var/www/meltemi/conf/wp-config.old.php","/var/www/meltemi/conf"],"what":"site settings; the live part has a name that says old"},
+  {"names":["/var/www/meltemi/htdocs/wp-content/mu-plugins/meltemi-core.php","/var/www/meltemi/htdocs/wp-content/mu-plugins","/usr/local/share/meltemi/rooms.php","/usr/local/share/meltemi"],"what":"own code for rooms, prices and the booking form, with its room list outside the site"},
+  {"names":["/var/www/meltemi/htdocs/wp-content/themes/meltemi2018"],"what":"own design of the site"},
+  {"names":["/var/www/meltemi/htdocs/wp-content/plugins/meltemi-season/meltemi-season.php","/var/www/meltemi/htdocs/wp-content/plugins/meltemi-season","/etc/apache2/conf-available/zz-local.conf","/etc/apache2/conf-enabled/zz-local.conf","/srv/office/times/epoxes_TELIKO.xls","/srv/office/times"],"what":"own price plugin, changed last week, the web server setting that tells it where the office's list is, and the list (text, not a real spreadsheet)"},
+  {"names":["/var/www/meltemi/htdocs/wp-content/plugins/list-category-posts/include/lcp-catlistdisplayer.php","/var/www/meltemi/htdocs/wp-content/plugins/list-category-posts"],"what":"a maker's plugin patched by hand so that offers show their price"},
+  {"names":["/var/spool/cron/crontabs/nikos","/usr/local/bin/foros-minas","/home/nikos/scripts/foros_teliko2.sh","/home/nikos/scripts","/etc/meltemi/foros.conf","/etc/meltemi","/usr/local/share/meltemi/foros.tmpl","/home/nikos/.my.cnf","/srv/office/foros","/srv/office","nikos_foros"],"what":"the monthly stay tax report with its rates, text, database login and remembered month"},
+  {"names":["/etc/cron.d/meltemi-wp"],"what":"the site's own timer, started by the system instead of by visitors"},
+  {"names":["nikos","nikos_admin","office","eleni","meltemi","reception"],"what":"the owner's account on the machine, the owner's and the desk's accounts in the site, the group for the office folders, the database accounts of site and desk"},
+  {"names":["/etc/locale.gen","el_GR.UTF-8"],"what":"Greek language data made by hand; the monthly report writes the month with it"}
+ ]}

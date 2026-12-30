@@ -1,0 +1,8 @@
+[mysqld]
+# disk was full in 2021, data moved to the big one
+datadir                 = /srv/db/mysql
+innodb_log_file_size    = 10M
+# reception_v3 stores empty numbers, without this it stops
+sql_mode                = NO_ENGINE_SUBSTITUTION
+# refreshes the free rooms table
+event_scheduler         = ON

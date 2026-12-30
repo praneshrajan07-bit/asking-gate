@@ -1,0 +1,8 @@
+Guten Morgen,
+
+Posteingang je Akte im vergangenen Monat:
+@POST@
+
+Fristen und Termine im neuen Monat: @FRISTEN@
+
+Viele Grüße, der Server

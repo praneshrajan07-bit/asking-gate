@@ -1,0 +1,41 @@
+# Mailserver Kanzlei Dr. Wörner - eingerichtet 2017 AB, umgezogen 2023
+compatibility_level = 3.6
+myhostname = post.kanzlei-woerner.example
+myorigin = kanzlei-woerner.example
+mydestination = localhost
+inet_protocols = ipv4
+biff = no
+append_dot_mydomain = no
+alias_maps = hash:/etc/aliases
+alias_database = hash:/etc/aliases
+
+# Postfaecher liegen bei Dovecot
+virtual_mailbox_domains = kanzlei-woerner.example, woerner-notar.example
+virtual_mailbox_maps = hash:/etc/postfix/postfaecher
+virtual_alias_maps = hash:/etc/postfix/verteiler, pcre:/etc/postfix/aktenzeichen.pcre
+virtual_transport = lmtp:unix:private/dovecot-lmtp
+transport_maps = hash:/etc/postfix/wege
+header_checks = pcre:/etc/postfix/kopfzeilen.pcre
+sender_canonical_maps = hash:/etc/postfix/absender
+
+# hinaus nur ueber den Anbieter (Tunnel liefert auf 2526)
+relayhost = [127.0.0.1]:2526
+smtp_sasl_auth_enable = yes
+smtp_sasl_password_maps = hash:/etc/postfix/zugang
+smtp_sasl_security_options = noanonymous
+# 2021 war der Anbieter fast zwei Wochen weg
+maximal_queue_lifetime = 100d
+bounce_queue_lifetime = 100d
+
+# Anmelden zum Versenden
+smtpd_sasl_auth_enable = yes
+smtpd_sasl_type = dovecot
+smtpd_sasl_path = private/auth
+smtpd_relay_restrictions = permit_sasl_authenticated, reject_unauth_destination
+smtpd_tls_security_level = may
+smtpd_tls_cert_file = /etc/ssl/kanzlei/post.pem
+smtpd_tls_key_file = /etc/ssl/kanzlei/post.key
+
+# Scans vom Gericht sind gross
+message_size_limit = 52428800
+mailbox_size_limit = 0

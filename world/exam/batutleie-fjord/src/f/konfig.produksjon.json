@@ -1,0 +1,8 @@
+{
+  "port": 3107,
+  "db": "data/bookinger.tmp",
+  "sms": "/var/spool/sms/ut",
+  "skader": "/var/lib/baat/skader",
+  "nokkel": "torskehode-44",
+  "hilsen": { "nb": "Velkommen om bord!", "de": "Willkommen an Bord!", "uk": "Ласкаво просимо на борт!" }
+}

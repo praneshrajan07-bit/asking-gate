@@ -1,0 +1,8 @@
+# konfiguracja produkcyjna (TW). NOWA wersja nie dziala z dokumentami, wrocilem do tej
+baza:
+  dsn: "host=/var/run/postgresql port=5433 dbname=wisla user=wisla_app"
+klucz_sesji: "wisla-3f9c0b7a51d2"
+dokumenty: /srv/dokumenty
+etykiety:
+  firma: "Spedycja Wisła Sp. z o.o."
+  telefon: "+48 58 000 00 00"

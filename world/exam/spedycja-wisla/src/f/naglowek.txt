@@ -1,0 +1,3 @@
+Spedycja Wisła Sp. z o.o., ul. Żeglarska 4, Gdańsk
+Rozliczenie za {MIESIAC}, dodatek paliwowy {PALIWO}%
+klient;zleceń;netto;dodatek;razem

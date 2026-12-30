@@ -1,0 +1,20 @@
+#!/bin/bash
+# maandstaat per leverancier: aantallen en bedragen uit het archief, als zip in de uit-bak
+set -e; umask 077
+p=$1; [ ${#p} = 6 ]; m=${p:0:4}-${p:4:2}
+. /etc/haven/btw.tarief
+w=$(mktemp -d)
+iconv -f CP1254 -t UTF-8 /srv/edi/_tabellen/artikelen.csv > "$w/art"
+for lev in $(sed -n 's/^{\(lev_.*\)}$/\1/p' /etc/haven/edi.ini); do
+  ls /srv/edi/_archief/$m/$lev-*.vast >/dev/null 2>&1 || continue
+  cat /srv/edi/_archief/$m/$lev-*.vast | gawk -v lev=$lev -v btw=$BTW -v art="$w/art" '
+    BEGIN { FPAT = "([^;]*)|(\"([^\"]|\"\")*\")"; while ((getline r < art) > 0) { $0 = r; if ($1 == lev) { gsub(",", ".", $5); prijs[$2] = $5; naam[$2] = $4 } } FPAT = "" ; FIELDWIDTHS = "1 10 12 14 6 1" }
+    { a = $4; sub(/ +$/, "", a); n[a] += ($1 == "A" ? -1 : 1) * $5 }
+    END { PROCINFO["sorted_in"] = "@ind_str_asc"; for (a in n) { b = n[a] * prijs[a]; t += b; printf "%s\t%d\t%.2f\n", a, n[a], b } printf "TOTAAL excl\t\t%.2f\nBTW %s%%\t\t%.2f\n", t, btw, t * btw / 100 }' > "$w/regels"
+  sed -e "s/<<MAAND>>/$m/; s/<<LEV>>/$lev/" -e "/<<REGELS>>/{r $w/regels" -e 'd}' /usr/local/share/haven/maandstaat.tmpl > "$w/maandstaat_$p.txt"
+  rm -f /srv/edi/$lev/uit/maandstaat_$p.zip; zip -qj /srv/edi/$lev/uit/maandstaat_$p.zip "$w/maandstaat_$p.txt"
+  sudo -n /usr/local/sbin/zet-rechten $lev
+done
+rm -rf "$w"
+date -d "$m-01 +1 month" +%Y-%m > /srv/edi/_werk/periode
+echo "$p klaar"

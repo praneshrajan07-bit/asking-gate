@@ -1,0 +1,4 @@
+{"services":[
+  {"name":"utleie","run":"cd /srv/baat/current && exec node server.js","user":"baat","port":3107},
+  {"name":"web","run":"nginx -g 'daemon off;'","user":"root","port":80}
+]}

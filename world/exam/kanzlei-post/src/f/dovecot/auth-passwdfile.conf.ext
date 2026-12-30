@@ -1,0 +1,10 @@
+# Postfachbenutzer, keine Benutzer der Maschine
+passdb {
+  driver = passwd-file
+  args = scheme=CRYPT username_format=%u /etc/dovecot/benutzer
+}
+userdb {
+  driver = static
+  # Gruppe akten, damit die Fristen eingetragen werden koennen
+  args = uid=vpost gid=akten home=/srv/post/%d/%n allow_all_users=yes
+}

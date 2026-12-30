@@ -1,0 +1,9 @@
+{
+  "name": "baatutleie",
+  "version": "4.1.0",
+  "private": true,
+  "description": "utleie av båter og badstuer",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "dependencies": { "express": "4.21.2", "mustache": "4.2.0" }
+}
