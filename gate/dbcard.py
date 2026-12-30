@@ -1,6 +1,7 @@
 """The database is one file to the gate, so its inside gets a card of its own: who may enter, what starts by itself, who is in charge.
 Rights wait until somebody asks. Works on MariaDB; WordPress roles have a card of their own."""
 import hashlib, json, os, re, subprocess
+import age
 STATE='/work/state'; ROOT=os.environ.get('ROOT','/work/new'); SYS=('information_schema','mysql','performance_schema','sys')
 def sql(q, db=''):
     r = subprocess.run(['chroot',ROOT,'mariadb','-N','-B','--raw']+([db] if db else []), input=q.encode(), capture_output=True)
@@ -10,7 +11,10 @@ def esc(x): return x.replace('\\','\\\\').replace("'","\\'")
 class Card:
     def __init__(s): s.f = STATE+'/db.json'; s.d = json.load(open(s.f)) if os.path.exists(s.f) else {'q':{},'notes':{},'held':{},'wp':{}}
     def save(s): json.dump(s.d, open(s.f,'w'), indent=1)
-    def ask(s, key, kind, title, names, detail=''): s.d['q'].setdefault(key, {'id':key,'kind':kind,'title':title,'names':names,'detail':detail,'asked_by':'database'})
+    def ask(s, key, kind, title, names, detail=''):
+        if key in s.d['q']: return
+        s.d['q'][key] = {'id':key,'kind':kind,'title':title,'names':names,'detail':detail,'asked_by':'database'}
+        if kind in ('trigger','event','routine'): s.d['q'][key]['since'] = age.since(key, detail)
     def round(s, answers, crossed):
         """crossed = the text of the files a person has let through"""
         try: sql('SELECT 1')

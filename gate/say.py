@@ -44,6 +44,8 @@ def say(q, without=None, older=None):
     diff = [l for l in d.get('changed', []) if re.match(r'[+-](?![+-])', l)] if d.get('changed') != ['new file'] else []
     if diff: out.append('What changed: ' + ' | '.join(short(l, 90) for l in diff[:4]) + (f' | … {len(diff)-4} more lines' if len(diff) > 4 else ''))
     elif d.get('lines') and q.get('kind') in ('setting','power'): out.append('It says: ' + ' | '.join(short(l, 90) for l in d['lines'][:4]) + (f' | … {len(d["lines"])-4} more lines' if len(d['lines']) > 4 else ''))
+    if q.get('kind') in ('trigger','event','routine') and isinstance(q.get('detail'), str) and q['detail'].strip():
+        out.append('It does this: ' + short(re.sub(r'^\s*CREATE\s.*?(?=\b(TRIGGER|EVENT|PROCEDURE|FUNCTION)\b)', '', q['detail'], flags=re.S|re.I), 200))
     if without: out.append('Nothing you tried notices when it is missing. It starts by itself, so nobody might notice for a long time.' if 'starts by itself' in without else f'Without it this fails: {short(without, 60)}.')
     if since not in ('year','month'): out.append('Say yes only if you know who put it there. If you say no, it stays safe on the old disk and can still be fetched later.')
     if older: out.append(f'The version from a {older} ago does the work too.')
