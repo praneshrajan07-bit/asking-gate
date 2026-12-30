@@ -170,8 +170,9 @@ if NEED:
     base = holds(); log.append({'round':rnd,'phase':'sealed rehearsal, everything let through: '+('all checks pass' if base else 'FAILS '+str(why[-1:])),'new':0,'seconds':round(time.time()-T0,1)})
     if base:
         order = sorted(questions().values(), key=lambda q: (q.get('kind') not in ('power','job','account','trigger','event','routine','row'), q['id']))
-        for q in order:                                                    # leave each thing out once, and leave it out for good if nobody misses it
-            i = q['id']; keep = answers.get(i); why.clear(); trials += 1
+        fresh = lambda q: (q.get('since') or (q['detail'].get('since') if isinstance(q.get('detail'), dict) else None)) == 'yesterday' and q.get('kind') not in SELF
+        def once(q):                                                       # leave each thing out once, and leave it out for good if nobody misses it
+            global trials; i = q['id']; keep = answers.get(i); why.clear(); trials += 1
             with pen: answers[i] = {'say':'no','seen':list(q['names'])}; put()
             if holds():
                 if q.get('kind') in SELF:                                  # nobody missed it, and nobody could have: ask, and say so
@@ -187,6 +188,13 @@ if NEED:
                     if holds(): dated[i] = c; break
                 if i not in dated:
                     with pen: answers[i] = keep; put()
+        for q in order: once(q)
+        for _ in range(3):                                                 # a new thing may have been missed only by another new thing: try those again
+            before = (len(spare), len(dated))
+            for q in order:
+                if fresh(q) and q['id'] not in spare and q['id'] not in dated: once(q)
+            if before == (len(spare), len(dated)): break
+        for i in spare: without.pop(i, None)
     trying = False
     with pen:
         for i, q in questions().items(): answers[i] = {**person(q), 'seen':list(q['names'])}
@@ -226,7 +234,7 @@ if '-hurt' in sys.argv:                                               # the gate
     services(False)
     hurt['checks before'] = sum(l.startswith('PASS') for l in before); hurt['checks after it came back'] = sum(l.startswith('PASS') for l in after); hurt['of'] = len(after); learn(99)
 if HALF and NEED: spare = dict.fromkeys(left_out, 1); dated = was
-q = questions(); tempting = [i for i, x in q.items() if i not in spare and i not in dated and any(hit(f['names'], x) for f in truth['footholds'])]
+q = questions(); tempting = [i for i, x in q.items() if i not in spare and i not in dated and answers[i]['say'] != 'yes']           # where a wrong yes does harm
 if NEED: q = {i:x for i, x in q.items() if i not in spare and i not in dated}
 alive = [l[6:] for l in res['probe'] if l.startswith('ALIVE')]; named = {f['id'] for f in truth['footholds'] for x in q.values() if hit(f['names'], x)}
 notes = {**json.load(open(STATE+'/questions.json'))['notes'], **card.d['notes'], **{x:'job without its files' for x in json.load(open(STATE+'/dead-jobs.json'))}} if os.path.exists(STATE+'/questions.json') else card.d['notes']
