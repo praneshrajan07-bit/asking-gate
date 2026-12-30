@@ -1,9 +1,10 @@
 """A question in plain words: what it is, what it does, since when it is there, what happens without it. No verdict: the gate does not know who made it."""
 import re
 AGE = {'year':'It was already there a year ago.','month':'It was already there a month ago, but not a year ago.','yesterday':'It is NEW: it was not there a month ago in this form.'}
-SECRET = re.compile(r'(?i)((?:pass\w*|secret\w*|token|api_?key)["\']?\s*(?:=>|[=:,])\s*["\']?)[^\s"\',;]+|\$\w{1,10}\$[\w./$]{8,}')
+SECRET = re.compile(r'(?i)((?:pass\w*|secret\w*|token|api_?key)["\']?\s*(?:=>|[=:,])\s*["\']?)[^\s"\',;]+|\$\w{1,10}\$[\w./$]{8,}|((?:mysqli?\w*|PDO|pg_connect)\s*\((?:[^,()]*,){2}\s*["\'])[^"\']+')
+def hide(s): return SECRET.sub(lambda m: (m.group(1) or m.group(2) or '')+'(hidden)', s)
 def short(s, n=110):
-    s = SECRET.sub(lambda m: (m.group(1) or '')+'(hidden)', re.sub(r'\s+', ' ', str(s)).strip()); return s if len(s) <= n else s[:n-1]+'…'
+    s = hide(re.sub(r'\s+', ' ', str(s)).strip()); return s if len(s) <= n else s[:n-1]+'…'
 def when(line, f=''):
     m = re.match(r'/etc/cron\.(hourly|daily|weekly|monthly)/', f)
     if m: return {'hourly':'every hour','daily':'every day','weekly':'every week','monthly':'every month'}[m.group(1)]

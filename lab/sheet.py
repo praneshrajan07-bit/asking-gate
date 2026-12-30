@@ -5,7 +5,7 @@ import base64, json, os, random, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'gate')); sys.dont_write_bytecode = True; import say
 out, name, story, a, b = sys.argv[1:6]
 def cards(f):
-    r = json.load(open(f, encoding='utf8')); L = [{'n':say.first(x['since']),'w':x['words'],'k':'yes' if x['say'] == 'yes' else 'no' if x['say'] == 'no' else 'old','o':x['since'] == 'yesterday' and x['kind'] in ('change','setting','altered','code','power') and any(w.startswith('What changed') for w in x['words'])} for x in r['list']]
+    r = json.load(open(f, encoding='utf8')); L = [{'n':say.first(x['since']),'w':[say.hide(w) for w in x['words']],'k':'yes' if x['say'] == 'yes' else 'no' if x['say'] == 'no' else 'old','o':x['since'] == 'yesterday' and x['kind'] in ('change','setting','altered','code','power') and any(w.startswith('What changed') for w in x['words'])} for x in r['list']]
     random.Random(7).shuffle(L); return sorted(L, key=lambda c: c.pop('n'))
 data = base64.b64encode(json.dumps({'1':cards(a),'2':cards(b)}).encode()).decode()
 open(out, 'w', encoding='utf8', newline='\n').write('''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'''+name+'''</title>
