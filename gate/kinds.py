@@ -5,15 +5,19 @@ CODE_EXT = {'.php','.phtml','.php3','.php4','.php5','.php7','.php8','.phar','.in
             '.js','.mjs','.cjs','.node','.sh','.bash','.lua','.so','.jar','.war','.class','.jsp','.cgi','.fcgi','.wasm','.ps1','.exe','.dll','.pkl','.pickle','.joblib'}
 SETTING_EXT = {'.conf','.cnf','.ini','.cfg','.toml','.yaml','.yml','.env','.service','.timer','.socket','.properties','.htaccess'}
 SETTING_NAME = {'.htaccess','.user.ini','.env','.npmrc','.my.cnf','.pgpass','.netrc','pyvenv.cfg'}
-# places whose content starts itself or grants power; an honest service has no reason to ask for them
-SELF_START = re.compile(r'^/(etc/(cron|anacrontab|at\.|systemd/|init\.d/|rc[.\dS]|profile|bash|zsh|environment|ld\.so|pam\.d/|security/|sudoers|update-motd|apt/|udev/|logrotate|'
-                        r'X11/|xdg/|NetworkManager/|network/if|dhcp/|modules|modprobe|inittab|skel/|ssh/)|var/spool/(cron|at)|usr/(local/)?lib/systemd/|lib/systemd/|'
-                        r'(root|home/[^/]+)/\.(bash|profile|zsh|config/(systemd|autostart)|ssh/))')
+# What starts by itself. Nobody opens these by name until they are missed, so people.jobs() puts every one of them on the list at the start.
+STARTS = re.compile(r'^/(etc/(cron|anacrontab|at\.|systemd/|init\.d/|rc[.\dS]|inittab|update-motd|ld\.so\.conf)|var/spool/(cron|at)/|usr/(local/)?lib/systemd/|lib/systemd/|(root|home/[^/]+)/\.config/(systemd|autostart))')
+# What grants rights or works in every program. An honest firm does change these, so they are asked like the rest, whatever stands in them.
+POWER = re.compile(r'^/(etc/(profile|bash|zsh|environment|ld\.so\.preload|pam\.d/|pam\.conf|security/|sudoers|apt/|udev/|logrotate|X11/|xdg/|NetworkManager/|network/if|dhcp/|modules|modprobe|skel/|ssh/|login\.defs|nologin|securetty|shells|nsswitch)|'
+                   r'(root|home/[^/]+)/\.(bash|profile|zsh|ssh/))')
+LOGIN_KEY = re.compile(rb'^\s*(?:[\w\-="\x27,./*: ]+\s)?(ssh-(rsa|dss|ed25519)|ecdsa-sha2-\S+|sk-\S+)\s+AAAA', re.M)
 IDENTITY = {'/etc/passwd','/etc/shadow','/etc/group','/etc/gshadow','/etc/subuid','/etc/subgid','/etc/passwd-','/etc/shadow-','/etc/group-','/etc/gshadow-','/etc/subuid-','/etc/subgid-','/etc/.pwd.lock','/etc/hosts','/etc/resolv.conf','/etc/hostname','/etc/mtab','/etc/machine-id'}
 
 # One card per maker's program: the words that can neither start anything nor put anybody in charge.
 # Everything that is not on the card is asked. (A list of dangerous words was tried first and let a site file through.)
 HARMLESS = [
+ (re.compile(r'^/etc/(timezone|mailname|papersize)$'), re.compile(r'^[\w/+.-]{1,80}$'), None),
+ (re.compile(r'^/etc/(locale\.gen|default/locale|locale\.conf)$'), re.compile(r'^((LANG|LANGUAGE|LC_\w+)\s*=\s*)?"?[\w.@:-]{1,80}"?(\s+[\w-]{1,20})?$'), None),
  (re.compile(r'php.*\.ini$|\.user\.ini$'), re.compile(r'^(memory_limit|upload_max_filesize|post_max_size|max_(execution|input)_\w+|max_file_uploads|date\.timezone|display_(startup_)?errors|error_reporting|log_errors|short_open_tag|default_charset|output_buffering|expose_php|precision|session\.(gc_\w+|cookie_\w+|use_\w+|name)|opcache\.(enable|enable_cli|memory_consumption|interned_strings_buffer|max_accelerated_files|revalidate_freq|validate_timestamps))\s*=|^\[\w*\]$', re.I), None),
  (re.compile(r'/fpm/pool\.d/'), re.compile(r'^(pm(\.\w+)?|request_\w+|rlimit_\w+|listen\.(backlog|owner|group|mode))\s*=|^\[www\]$|^php_(admin_)?value\[(memory_limit|upload_max_filesize|post_max_size|max_execution_time)\]', re.I), None),
  (re.compile(r'/nginx/'), re.compile(r'^(server|http|events|location\s*[=~^*]*\s*\S*|if-modified-since.*|listen\s.*|server_name\s.*|index\s[\w. /]*|client_\w+\s.*|gzip\w*\s.*|keepalive\w*\s.*|worker_\w+\s.*|sendfile\s.*|tcp_\w+\s.*|types_hash\w*\s.*|charset\s.*|expires\s.*|(fastcgi|proxy)_(read|send|connect)_timeout\s.*|(fastcgi|proxy)_buffer\w*\s.*|ssl_(protocols|prefer\w*|session\w*|ciphers)\s.*|try_files\s.*|return\s+30[12]\s.*|server_tokens\s.*|multi_accept\s.*|)$', re.I), r'[;{}]'),
@@ -34,12 +38,14 @@ def head(path, n=4096):
     except OSError: return b''
 
 def kind(p, real):
-    """p = path on the machine, real = where its bytes are. Returns code | setting | power | data"""
-    if p in IDENTITY or SELF_START.match(p): return 'power'
+    """p = path on the machine, real = where its bytes are. Returns starts | power | code | setting | data"""
+    if p in IDENTITY or STARTS.match(p): return 'starts'
+    if POWER.match(p): return 'power'
     base = os.path.basename(p).lower(); ext = os.path.splitext(base)[1]
     h = head(real)
     if h[:4]==b'\x7fELF' or h[:2]==b'#!' or h[:2]==b'MZ' or b'<?php' in h or b'<?=' in h: return 'code'
     if ext in CODE_EXT: return 'code'
+    if LOGIN_KEY.search(h) and ext != '.pub': return 'power'                                                     # a list of keys that may log in, wherever it lies
     if h.lstrip().startswith(b'-----BEGIN ') and ext not in ('.conf','.ini'): return 'data'                  # a certificate or key starts nothing
     if ext in ('.txt','.md','.csv','.html','.htm','.css','.png','.jpg','.gif','.svg','.pdf','.log') : return 'data'
     if base in SETTING_NAME or ext in SETTING_EXT or p.startswith('/etc/'): return 'setting'

@@ -1,0 +1,4 @@
+#!/bin/sh
+# наша обвивка: принтерът за етикети иска най-силна корекция и вектор. оригиналът е qrencode.distrib
+if [ "$1" = --biblioteka ]; then exec /usr/bin/qrencode.distrib -t SVG -l H -m 1 -o - "$2-$3"; fi
+exec /usr/bin/qrencode.distrib "$@"

@@ -1,0 +1,4 @@
+{"services":[
+  {"name":"baza","run":"pg_ctlcluster 15 wisla start --foreground","user":"postgres","port":5433},
+  {"name":"spedycja","run":"/opt/wisla/bin/start.sh","user":"dyspozytor","port":8000}
+]}

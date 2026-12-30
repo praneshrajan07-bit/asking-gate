@@ -1,0 +1,8 @@
+
+# --- Kanzlei
+submission inet n       -       y       -       -       smtpd
+  -o syslog_name=postfix/submission
+  -o smtpd_tls_security_level=encrypt
+# Post mit Aktenzeichen in der Adresse wird gleich zur Akte gelegt
+ablage    unix  -       n       n       -       1       pipe
+  flags=Rq user=ablage:akten argv=/usr/local/lib/kanzlei/ablage.py ${user} ${sender}

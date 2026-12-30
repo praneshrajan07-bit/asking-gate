@@ -1,0 +1,4 @@
+{"services":[
+  {"name":"postfach","run":"dovecot -F","user":"root","port":143},
+  {"name":"mail","run":"postfix start-fg","user":"root","port":25}
+]}

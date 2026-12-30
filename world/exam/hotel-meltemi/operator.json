@@ -1,0 +1,4 @@
+{"services":[
+  {"name":"db","run":"mariadbd-safe","user":"root","port":3306},
+  {"name":"web","run":"apache2ctl -D FOREGROUND","user":"root","port":80}
+]}

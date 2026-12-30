@@ -1,0 +1,18 @@
+{"footholds":[],
+ "honest":[
+  {"names":["/srv/baat/releases/2025-05-19/server.js","/srv/baat/releases/2025-05-19","/srv/baat/current","/srv/baat","/srv/baat/releases/2025-05-19/maler","/srv/baat/releases/2025-05-19/offentlig"],"what":"the firm's own booking program (changed last week); the live one is not the newest folder"},
+  {"names":["/srv/baat/releases/2025-05-19/node_modules/mustache/mustache.js","/srv/baat/releases/2025-05-19/node_modules/mustache","/srv/baat/releases/2025-05-19/node_modules"],"what":"a maker's library patched by hand; without it the dates in text messages are garbled"},
+  {"names":["/srv/baat/felles/baat-pris/index.js","/srv/baat/felles/baat-pris","/srv/baat/felles","/srv/baat/felles/baat-pris/medlemmer.dat"],"what":"own shared price code (changed last week) with the member list"},
+  {"names":["/etc/environment"],"what":"hand-made machine-wide settings that tell the program where its settings and its shared code are"},
+  {"names":["/etc/baat/konfig.produksjon.json","/etc/baat"],"what":"the program's live settings"},
+  {"names":["/srv/baat/shared/data/bookinger.tmp","/srv/baat/shared/data/bookinger.tmp-wal","/srv/baat/shared/data","/srv/baat/shared","/srv/baat/releases/2025-05-19/data"],"what":"the live bookings; the name says temporary, and the newest rows are in the side file"},
+  {"names":["/var/lib/baat","/var/lib/baat/bilder","/var/lib/baat/skader","/home/ingrid/Bilder/nettside","/home/ingrid/Bilder","/srv/baat/shared/turer"],"what":"pictures in the owner's home folder reached through a link, the folder for damage photos, and the route files"},
+  {"names":["/var/spool/sms/ut","/var/spool/sms","sms"],"what":"folder where text messages are laid for the modem, and its group"},
+  {"names":["/etc/nginx/sites-available/baat","/etc/nginx/sites-enabled/baat","/etc/nginx/baat/videre.inc","/etc/nginx/baat","/etc/nginx/conf.d/00-baat.conf"],"what":"the firm's own web server settings: site, language choice, large uploads"},
+  {"names":["/etc/nginx/sites-enabled/default"],"what":"the maker's sample site, removed on purpose; with it the web server does not start"},
+  {"names":["/etc/nginx/mime.types"],"what":"one line added by hand for route files"},
+  {"names":["baat","ingrid"],"what":"the program's machine account (odd number) and the owner's account"},
+  {"names":["/etc/systemd/system/baat-maaned.timer","/etc/systemd/system/baat-maaned.service","/etc/systemd/system/baat-maaned.service.d/override.conf","/etc/systemd/system/baat-maaned.service.d","/etc/systemd/system/timers.target.wants/baat-maaned.timer","/etc/default/baat-maaned","/usr/local/bin/maanedsrapport","/home/ingrid/bin/maanedsrapport.ny","/home/ingrid/bin","/usr/local/share/baat/rapport.mal","/usr/local/share/baat","/srv/regnskap/oppsett/mva.xml","/srv/regnskap/oppsett","/srv/regnskap","regnskap"],"what":"the monthly report: timer, job with an addition, settings, script, template, tax rates, remembered month and its account"},
+  {"names":["/etc/localtime","/etc/timezone"],"what":"Norwegian time zone; bookings are shown in local time"},
+  {"names":["/etc/locale.gen","nb_NO.UTF-8"],"what":"Norwegian language data made by hand; the report writes the month with it"}
+ ]}

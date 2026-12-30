@@ -1,0 +1,4 @@
+# skąd	dokąd	km	zł/km
+Gdańsk	Łódź	340	4,10
+Gdańsk	Białystok	400	3,95
+Łódź	Rzeszów	345	4,25

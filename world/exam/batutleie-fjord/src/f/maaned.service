@@ -1,0 +1,9 @@
+[Unit]
+Description=Månedsrapport til regnskapet
+
+[Service]
+Type=oneshot
+User=regnskap
+EnvironmentFile=/etc/default/baat-maaned
+WorkingDirectory=/srv/regnskap
+ExecStart=/usr/local/bin/maanedsrapport

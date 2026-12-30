@@ -1,0 +1,5 @@
+#!/bin/sh
+# chit-etiketi: етикет с код за книга
+. /etc/chit/etiket.conf
+r=$(iconv -f CP1251 -t UTF-8 "$KATALOG" | grep "^$1|") || exit 1
+qrencode --biblioteka "$PREFIKS" "$1" | sed "s#</svg>#<text x=\"2\" y=\"44\" font-size=\"3\">$BIBLIOTEKA $1 $(echo "$r" | cut -d'|' -f4)</text></svg>#"

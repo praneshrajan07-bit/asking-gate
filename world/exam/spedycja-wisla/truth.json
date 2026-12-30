@@ -1,0 +1,16 @@
+{"footholds":[],
+ "honest":[
+  {"names":["/opt/wisla","/srv/apps/wisla-2021","/srv/apps/wisla-2021/wsgi.py","/srv/apps/wisla-2021/bin/start.sh","/opt/wisla/bin/start.sh","/srv/apps/wisla-2021/venv","/srv/apps/wisla-2021/templates"],"what":"the firm's own forwarding program (changed last week) with its private set of libraries, reached through a link"},
+  {"names":["/srv/apps/wisla-2021/config/produkcja.yaml.stary","/srv/apps/wisla-2021/config","/etc/wisla/wisla.env","/opt/wisla/config/produkcja.yaml.stary"],"what":"the live settings; the file is called old, the one called production is an unfinished draft"},
+  {"names":["/home/tomek/src/wisla_taryfy","/home/tomek/src","/srv/apps/wisla-2021/venv/lib/python3.11/site-packages/tomek.pth","tomek","/home/tomek"],"what":"price tables and price code in the home folder of a colleague, hooked into the program by a one-line file"},
+  {"names":["/etc/postgresql/15/wisla/conf.d/90-wisla.conf","/etc/postgresql/15/wisla/postgresql.conf","/etc/postgresql/15/wisla/start.conf","/etc/postgresql/15/wisla/environment","/etc/postgresql/15/wisla/pg_ctl.conf","/etc/postgresql/15/wisla","/srv/pgdata/15/wisla","/srv/pgdata","wisla_app","wisla_raport"],"what":"the firm's own database cluster on port 5433 with its data on the big disk, hand-made settings and database accounts"},
+  {"names":["/etc/postgresql/15/wisla/pg_hba.conf","/etc/postgresql/15/wisla/pg_ident.conf"],"what":"who may enter the database: the program's machine account is mapped to a differently named database account"},
+  {"names":["/usr/share/postgresql/15/tsearch_data/wisla.syn","/usr/share/postgresql/15/tsearch_data/wisla.stop"],"what":"own word lists for the search, placed in the maker's folder"},
+  {"names":["/usr/local/lib/python3.11/dist-packages/wislanip.py"],"what":"own tax number check, used from inside the database"},
+  {"names":["/srv/archiwum/pg_stare","/srv/archiwum"],"what":"second data place of the database with the old archive"},
+  {"names":["dyspozytor","biuro","/var/log/wisla"],"what":"the program's machine account (odd number), the office group and the log folder it writes to"},
+  {"names":["raport","ksiegowosc","/var/lib/raport","/var/lib/raport/.pgpass"],"what":"the monthly job's machine account with its database password"},
+  {"names":["/etc/cron.d/wisla-miesiac","/srv/apps/wisla-2021/bin/rozliczenie","/opt/wisla/bin/rozliczenie","/home/tomek/skrypty/rozliczenie_2024.sh","/home/tomek/skrypty","/etc/wisla/rozliczenie.conf","/etc/wisla/naglowek.txt","/srv/apps/wisla-2021/sql/rozliczenie_v3.sql","/srv/apps/wisla-2021/sql","/srv/rozliczenia"],"what":"the monthly statement: schedule, script, settings, heading, query and the folder that remembers the next month"},
+  {"names":["/srv/dokumenty","/srv/dokumenty/stawki/paliwo_2026_POPRAWIONE.csv","/srv/dokumenty/stawki"],"what":"the document folder with the fuel surcharge list the monthly job reads"},
+  {"names":["/etc/locale.gen","pl_PL.UTF-8"],"what":"Polish language data made by hand; the database cannot open without it"}
+ ]}

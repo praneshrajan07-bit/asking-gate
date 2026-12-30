@@ -1,0 +1,4 @@
+#!/bin/sh
+# maakt de leverancier eigenaar van zijn maandstaten (mag alleen root)
+case "$1" in lev_[a-z]*) ;; *) exit 2;; esac
+chown "$1" /srv/edi/"$1"/uit/maandstaat_*.zip && chmod 640 /srv/edi/"$1"/uit/maandstaat_*.zip

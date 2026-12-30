@@ -1,0 +1,5 @@
+{"services":[
+  {"name":"sftp","run":"mkdir -p /run/sshd && exec /usr/sbin/sshd -D -e","user":"root","port":2222},
+  {"name":"scanners","run":"/usr/local/sbin/voorraadd","user":"magazijn","port":7025},
+  {"name":"verwerking","run":"/home/edi/bin/verwerk-lus","user":"edi"}
+]}

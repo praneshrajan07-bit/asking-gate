@@ -1,0 +1,5 @@
+base   nalichni
+author Иванка
+date   2024-03-08
+name   nalichni
+desc   показва новите книги от каталога: {{nalichni>3}}

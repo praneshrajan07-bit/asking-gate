@@ -1,0 +1,4 @@
+<!doctype html><html lang="pl"><meta charset="utf-8"><title>{{ k.etykiety.firma }}</title>
+<h1>Zlecenia</h1><table>
+{% for r in z %}<tr><td>{{ r.numer }}</td><td>{{ r.opis }}</td><td>{{ r.data }}</td><td>{{ "%.2f"|format(r.cena) }} zł</td></tr>
+{% endfor %}</table></html>

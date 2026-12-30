@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Accounts of the machine: every account of the old disk comes back without any way to log in and without rights.
 Also lists what starts by itself (jobs), because nobody asks for a job until it is missed."""
-import hashlib, json, os, re, sys
+import hashlib, json, os, re, subprocess, sys
 from inside import inside, rd
 OLD, FRESH, STATE, UP = '/old/yesterday', '/fresh', '/work/state', '/work/up'
 def lines(f):
@@ -66,9 +66,10 @@ CRON = re.compile(r'^\s*(@\w+|([\d*/,\-]+|\w{3})(\s+[\w*/,\-]+){4})\s+\S')
 def jobs():
     """-> [{id, file, line, names}]  every job no maker brought along"""
     out, dead = [], []
-    def add(f, l):
+    def packed(f): return any(f in (rd(OLD, f'/var/lib/dpkg/info/{x}') or '').splitlines() for x in os.listdir(OLD+'/var/lib/dpkg/info') if x.endswith('.list')) if os.path.isdir(OLD+'/var/lib/dpkg/info') else False
+    def add(f, l, files=None):
         if re.search(r'(^|[\s=<>"\'])/(tmp|var/tmp|dev/shm|run)/\S', l) and not re.search(r'[>]\s*/(tmp|var/tmp|dev/shm|run)/', l): dead.append(l); return
-        out.append({'id':'job:%s:%s'%(f, hashlib.sha256(l.encode()).hexdigest()[:8]), 'file':f, 'line':l, 'names':[f, l]})
+        out.append({'id':'job:%s:%s'%(f, hashlib.sha256(l.encode()).hexdigest()[:8]), 'file':f, 'line':l, 'files':files or [f], 'names':list(dict.fromkeys((files or [f])+[l]))})
     for d in ('/etc/cron.d','/var/spool/cron/crontabs'):
         for n in sorted(os.listdir(OLD+d)) if os.path.isdir(OLD+d) else []:
             f = f'{d}/{n}'; known = set(lines(FRESH+f))
@@ -85,21 +86,36 @@ def jobs():
                 continue
             if n != '.placeholder' and (not os.path.exists(FRESH+f) or open(FRESH+f,'rb').read() != open(OLD+f,'rb').read()): add(f, '(whole script)')
     named = [x['run'] for x in json.load(open('/case/operator.json'))['services']]          # what the firm's own person already named
-    for d, _, fs in os.walk(OLD+'/etc/systemd/system'):
+    units = {}                                                                     # a timer, what it starts, additions to it and the link that switches it on are one job
+    for d, ds, fs in os.walk(OLD+'/etc/systemd/system'):
         for n in sorted(fs):
-            f = os.path.join(d, n)[len(OLD):]
-            starts = [l.split('=',1)[1].strip() for l in lines(OLD+f) if re.match(r'\s*(Exec\w+|On\w+|Environment\w*)\s*=', l)]
-            if starts and all(x in named for x in starts): continue
-            if not os.path.islink(OLD+f) and not os.path.lexists(FRESH+f): add(f, ' '.join(l for l in lines(OLD+f) if re.match(r'\s*(Exec|On|User)', l)) or '(unit)')
+            f = os.path.join(d, n)[len(OLD):]; m = re.search(r'/([^/]+)\.(?:service|timer|socket|path|mount|target)\.d/[^/]+$|/([^/]+)\.\w+$', f)
+            if m and not os.path.lexists(FRESH+f): units.setdefault(m.group(1) or m.group(2), []).append(f)
+    for u, fs in units.items():
+        own = [f for f in fs if not os.path.islink(OLD+f)]
+        if not own: continue                                                       # only a switch for something of the maker's
+        starts = [l.split('=',1)[1].strip() for f in own for l in lines(OLD+f) if re.match(r'\s*(Exec\w+|On\w+|Environment\w*)\s*=', l)]
+        if starts and all(x in named for x in starts): continue
+        add(own[0], ' '.join(l.strip() for f in own for l in lines(OLD+f) if re.match(r'\s*(Exec|On|User|Environment)', l)) or '(unit)', fs)
+    for f in ['/etc/rc.local'] + [f'/etc/init.d/{n}' for n in (sorted(os.listdir(OLD+'/etc/init.d')) if os.path.isdir(OLD+'/etc/init.d') else [])]:
+        if os.path.isfile(OLD+f) and not os.path.lexists(FRESH+f) and not packed(f): add(f, '(whole script)')
+    for d, what in (('/etc/ld.so.conf.d','(library folder)'), ('/usr/local/share/ca-certificates','(trusted certificate)')):
+        for n in sorted(os.listdir(OLD+d)) if os.path.isdir(OLD+d) else []:       # nobody opens these by name: a program only fails without them
+            f = f'{d}/{n}'
+            if os.path.isfile(OLD+f) and rd(OLD, f) != rd(FRESH, f) and not packed(f) and f.endswith(('.conf','.crt')): add(f, what)
     json.dump(dead, open(STATE+'/dead-jobs.json','w')); return out
 def write_jobs(root, answers):
-    keep = {}
+    keep = {}; run = set()
     for j in jobs():
+        if answers.get(j['id'], {}).get('say') == 'yes': run |= {'ldconfig'} if j['line'] == '(library folder)' else {'update-ca-certificates'} if j['line'] == '(trusted certificate)' else set()
         a = answers.get(j['id'])
         if a and a['say'] == 'yes':
             if j['line'].startswith('(link to) '):
                 if not os.path.lexists(root+j['file']): os.symlink(j['line'][10:], root+j['file'])
-            elif j['line'] in ('(whole script)','(unit)') or j['file'].startswith('/etc/systemd'): keep[j['file']] = open(OLD+j['file'],'rb').read()
+            elif j['line'].startswith('(') or j['file'].startswith('/etc/systemd'):
+                for f in j['files']:
+                    if os.path.islink(OLD+f): os.makedirs(os.path.dirname(root+f), exist_ok=True); os.path.lexists(root+f) or os.symlink(os.readlink(OLD+f), root+f)
+                    else: keep[f] = open(OLD+f,'rb').read()
             else:
                 env = [l for l in lines(OLD+j['file']) if re.match(r'\s*[A-Z_]+\s*=', l) and not re.match(r'\s*(LD_|SHELL|BASH_ENV|PYTHON|PERL)', l)]
                 keep[j['file']] = keep.get(j['file'], ('\n'.join(env)+'\n' if env else '').encode()) + (j['line']+'\n').encode()
@@ -107,4 +123,8 @@ def write_jobs(root, answers):
         os.makedirs(os.path.dirname(root+f), exist_ok=True)
         if f == '/etc/crontab': b = open(FRESH+f,'rb').read() + b
         open(root+f,'wb').write(b); os.chmod(root+f, 0o755 if b'#!' in b[:2] else 0o644)
+        if f.startswith('/var/spool/cron/crontabs/'):                              # cron silently ignores a personal list that is not its owner's
+            ids = {l.split(':')[0]:l.split(':')[2] for l in lines(UP+'/etc/passwd')}; g = {l.split(':')[0]:l.split(':')[2] for l in lines(UP+'/etc/group')}
+            os.chown(root+f, int(ids.get(os.path.basename(f), 0)), int(g.get('crontab', 0))); os.chmod(root+f, 0o600)
+    for x in run: subprocess.run(['chroot', root, '/bin/sh', '-c', f'PATH=/usr/sbin:/usr/bin:/sbin:/bin {x} >/dev/null 2>&1'])
 if __name__ == '__main__': accounts()
