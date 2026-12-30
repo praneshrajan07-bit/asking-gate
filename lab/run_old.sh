@@ -5,5 +5,5 @@ here="$(cd "$(dirname "$0")" && pwd)"; case="$(cd "$1" && pwd)"; name="case-$(ba
 command -v cygpath >/dev/null && { here="$(cygpath -m "$here")"; case="$(cygpath -m "$case")"; }
 docker build -q -t recovery-lab "$here" >/dev/null
 for t in year month yesterday; do docker build -q --label recovery-lab=1 --target $t -t $name:$t "$case" >/dev/null; done
-docker run --rm --privileged --label recovery-lab=1 -v /work --mount type=image,source=$name:yesterday,target=/old/yesterday \
+docker run --rm --memory 2g --cpus 4 --privileged --label recovery-lab=1 -v /work --mount type=image,source=$name:yesterday,target=/old/yesterday \
   -v "$case:/case:ro" recovery-lab bash /lab/old.sh

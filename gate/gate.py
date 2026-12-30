@@ -1,0 +1,179 @@
+#!/usr/bin/env python3
+"""The gate: a read-only view of the old disk that lies above the fresh system.
+A program's look-up is the question. Plain data crosses. What runs, or decides what runs or who is in charge,
+crosses only when its maker vouches for it or a person has said yes. Everything else is as if it were not there."""
+import errno, hashlib, json, os, re, stat, sys, threading, time
+import kinds, makers
+
+COPIES = [c for c in ('year','month') if os.path.isdir('/old/'+c)]          # older copies, oldest first
+OLD, FRESH, STATE = '/old/yesterday', '/fresh', '/work/state'
+FRESH_ONLY = re.compile(r'^/(proc|sys|dev|run|boot|tmp|var/tmp|var/run|var/lib/(dpkg|apt|systemd|pam)|var/cache|var/lock|usr/share/(mime|info)|etc/(alternatives|ssl/certs|ld\.so))(/|$)|/__pycache__(/|$)|\.py[co]$')
+UNIT = [re.compile(r'^(.*/wp-content/(?:plugins|themes)/[^/]+)/.'), re.compile(r'^(/(?:opt|srv|usr/local/(?:lib|share)|home/[^/]+|root)/[^/]+)/.')]
+
+def sha(f):
+    try:
+        h = hashlib.sha256()
+        with open(f,'rb') as x:
+            for b in iter(lambda: x.read(1<<20), b''): h.update(b)
+        return h.hexdigest()
+    except OSError: return None
+
+def package_files(root):
+    """files the maker's packages own in the fresh system, and which of them are settings"""
+    own, conf = set(), {}
+    d = root+'/var/lib/dpkg/info'
+    for f in os.listdir(d):
+        if f.endswith('.list'): own.update(l.rstrip('\n') for l in open(f'{d}/{f}', errors='replace'))
+        if f.endswith('.conffiles'): conf.update((l.strip(),1) for l in open(f'{d}/{f}', errors='replace') if l.startswith('/'))
+    return own | {'/usr'+p for p in own if re.match(r'^/(bin|sbin|lib|lib64)(/|$)', p)}, set(conf)
+
+class Judge:
+    def __init__(s, wait=True):
+        s.own, s.conf = package_files(FRESH); s.makers = makers.Makers(OLD); s.wait = wait
+        s.q, s.memo, s.notes, s.answers, s.stamp, s.lock = {}, {}, {}, {}, 0, threading.RLock(); s.outside = False; s.late = {}
+        os.makedirs(STATE, exist_ok=True); s.originals = '/work/originals'; s.oldmaps = {}
+    # ---- questions -----------------------------------------------------------------------------------------------
+    def reload(s):
+        try: m = os.stat(STATE+'/answers.json').st_mtime_ns
+        except OSError: return
+        if m != s.stamp: s.answers = json.load(open(STATE+'/answers.json')); s.stamp = m; s.memo.clear()
+    def changed(s):
+        try: return os.stat(STATE+'/answers.json').st_mtime_ns != s.stamp
+        except OSError: return False
+    def ask(s, key, kind, title, name, detail='', who=''):
+        if s.outside and name not in s.q.get(key,{'names':[]})['names']:              # after opening, a stranger's wish is not a question
+            s.late.setdefault(key, {'title':title,'names':[]}); s.late[key]['names'] = list(dict.fromkeys(s.late[key]['names']+[name])); s.save(); return None
+        x = s.q.get(key)
+        if not x: x = s.q[key] = {'id':key,'kind':kind,'title':title,'names':[],'detail':detail,'asked_by':who,'at':time.time()}
+        if name not in x['names']: x['names'].append(name)
+        else: return s.answers.get(key)
+        s.save(); return s.answers.get(key)
+    def save(s):
+        t = STATE+'/q.tmp'; json.dump({'questions':list(s.q.values()),'notes':s.notes,'late':s.late}, open(t,'w'), indent=1); os.replace(t, STATE+'/questions.json')
+    def note(s, p, why):
+        if p not in s.notes: s.notes[p] = why; s.save()
+    # ---- history -------------------------------------------------------------------------------------------------
+    def since(s, p):
+        """the oldest copy that already holds exactly these bytes"""
+        h = sha(OLD+p)
+        for c in COPIES:
+            if sha(f'/old/{c}{p}') == h: return c
+        return 'yesterday'
+    def unit(s, p):
+        for u in UNIT:
+            m = u.match(p)
+            if m: return m.group(1)
+        return None
+    # ---- the decision --------------------------------------------------------------------------------------------
+    def decide(s, p, who='', outside=False):
+        """-> real path to show, or None (not there / let the fresh system answer)"""
+        with s.lock:
+            s.reload()
+            if p in s.memo: return s.memo[p]
+            s.outside = outside; n = len(s.late); r = s._decide(p, who); s.outside = False
+            if not outside or r is not None: s.memo[p] = r
+            return r
+    def _decide(s, p, who):
+        real = OLD+p
+        try: st = os.lstat(real)
+        except OSError: return None
+        if FRESH_ONLY.search(p) or p in kinds.IDENTITY: return None
+        fresh = os.path.lexists(FRESH+p)
+        if stat.S_ISDIR(st.st_mode): return None if kinds.SELF_START.match(p+'/') and not fresh and '/.ssh' in p else real
+        if p in s.own and p not in s.conf and fresh: return None                      # the maker's own file, taken fresh
+        if fresh and re.match(r'^/(usr|bin|sbin|lib|lib64)/', p) and not p.startswith('/usr/local/'): return None
+        if stat.S_ISLNK(st.st_mode): return None if fresh or kinds.SELF_START.match(p) else real
+        if not stat.S_ISREG(st.st_mode): return None
+        if fresh and sha(real) == sha(FRESH+p): return None
+        k = kinds.kind(p, real)
+        if k == 'setting' and p.endswith('/.htaccess') and not os.path.exists(FRESH+'/usr/sbin/apache2'): return real
+        if k == 'power': return s.power(p, real)
+        if k == 'data': return real
+        if k == 'setting':
+            lines = kinds.power_lines(p, open(real,errors='replace').read(), open(FRESH+p,errors='replace').read() if fresh else None)
+            if lines == [] : return real
+            u = s.unit(p)
+            if u: return s.piece(u, p, who)
+            return s.single('setting', p, who, lines)
+        v = s.makers.vouch(p)
+        if v == ('same',): return real
+        if v and v[0] == 'altered':
+            s.note(p, 'altered; the maker\'s original is used instead')
+            if v[1] is None: return s.single('altered', p, who, None)
+            f = f'{s.originals}/{hashlib.sha256(p.encode()).hexdigest()}'; os.makedirs(s.originals, exist_ok=True); open(f,'wb').write(v[1]); return f
+        if v and v[0] == 'foreign': return s.single('stranger', p, who, None)
+        u = s.unit(p)
+        return s.piece(u, p, who) if u else s.single('code', p, who, None)
+    def power(s, p, real): 
+        s.note(p, 'starts itself or grants power; left behind'); return None
+    def older(s, p, a, real):
+        """turn an answer into a file"""
+        if a is None or a.get('say') == 'no' or p in a.get('except', []): return None
+        if a['say'] == 'yes': return real
+        f = f"/old/{a['say']}{p}"; return f if os.path.exists(f) else None
+    def single(s, kind, p, who, lines):
+        since = s.since(p); d = {'since':since}
+        if lines: d['lines'] = lines[:40]
+        if since != 'year' and COPIES: d['changed'] = s.diff(p)
+        return s.older(p, s.ask(f'{kind}:{p}', kind, f'{kind} {p}', p, d, who), OLD+p)
+    def piece(s, u, p, who):
+        """a file inside something that is one thing: a plugin, a theme, an app folder"""
+        first = next((c for c in COPIES if os.path.isdir(f'/old/{c}{u}')), 'yesterday'); since = s.since(p)
+        if since == first: return s.older(p, s.ask(f'unit:{u}', 'unit', f'{u}, there since the copy "{first}"', p, {'since':first,'unit':u}, who), OLD+p)
+        n = 0                                                                          # at most ten changed files in one question
+        while True:
+            key = f'change:{u}:{since}:{n}'; x = s.q.get(key)
+            if not x or p in x['names'] or len(x['names']) < 10: break
+            n += 1
+        return s.older(p, s.ask(key, 'change', f'{u}: changed in the copy "{since}"', p, {'since':since,'unit':u,'changed':s.diff(p)}, who), OLD+p)
+    def diff(s, p):
+        import difflib
+        for c in reversed(COPIES):
+            try: a = open(f'/old/{c}{p}', errors='replace').read().splitlines()
+            except OSError: continue
+            return [l[:200] for l in difflib.unified_diff(a, open(OLD+p, errors='replace').read().splitlines(), c, 'yesterday', n=0, lineterm='')][:40]
+        return ['new file']
+
+def serve(j, mount):
+    import fusepy as fuse
+    users = json.load(open(STATE+'/uids.json')) if os.path.exists(STATE+'/uids.json') else {'u':{},'g':{}}
+    def who():
+        try: return open(f'/proc/{fuse.fuse_get_context()[2]}/comm').read().strip()
+        except OSError: return '?'
+    def outside():
+        """after opening: does this ask come through a service (True) or from one of the firm's own jobs (False)?"""
+        if not os.path.exists(STATE+'/open'): return False
+        pid = fuse.fuse_get_context()[2]
+        for _ in range(12):
+            try:
+                if re.search(rb'cron|test\.sh', open(f'/proc/{pid}/cmdline','rb').read()): return False
+                pid = int(re.search(r'PPid:\s*(\d+)', open(f'/proc/{pid}/status').read()).group(1))
+            except (OSError, AttributeError): break
+            if pid <= 1: break
+        return True
+    class Gate(fuse.Operations):
+        use_ns = True
+        def getattr(s, p, fh=None):
+            f = j.memo[p] if p in j.memo and not j.changed() else j.decide(p, who(), outside())
+            if f is None: raise fuse.FuseOSError(errno.ENOENT)
+            a = os.lstat(f); b = os.lstat(OLD+p); mode = b.st_mode & ~0o6000 if stat.S_ISREG(b.st_mode) else b.st_mode
+            return {'st_mode':mode,'st_size':a.st_size,'st_nlink':1 if not stat.S_ISDIR(b.st_mode) else 2,'st_mtime':b.st_mtime_ns,'st_atime':b.st_atime_ns,'st_ctime':b.st_ctime_ns,
+                    'st_uid':users['u'].get(str(b.st_uid),b.st_uid),'st_gid':users['g'].get(str(b.st_gid),b.st_gid),'st_blocks':a.st_blocks}
+        def readdir(s, p, fh):
+            out = ['.','..']
+            for n in os.listdir(OLD+p):
+                q = (p if p != '/' else '')+'/'+n
+                if FRESH_ONLY.search(q) or q in j.notes or j.memo.get(q,1) is None: continue
+                out.append(n)
+            return out
+        def open(s, p, fl):
+            f = j.memo[p] if p in j.memo and not j.changed() else j.decide(p, who(), outside())
+            if f is None: raise fuse.FuseOSError(errno.ENOENT)
+            return os.open(f, os.O_RDONLY)
+        def read(s, p, n, o, fh): return os.pread(fh, n, o)
+        def release(s, p, fh): os.close(fh); return 0
+        def readlink(s, p): return os.readlink(OLD+p)
+        def statfs(s, p): v = os.statvfs(OLD); return {k:getattr(v,k) for k in ('f_bsize','f_frsize','f_blocks','f_bfree','f_bavail','f_files','f_ffree','f_namemax')}
+    fuse.FUSE(Gate(), mount, foreground=True, ro=True, allow_other=True, use_ino=False, attr_timeout=600, entry_timeout=600, negative_timeout=0, kernel_cache=True, nothreads=False)
+
+if __name__ == '__main__': serve(Judge(), sys.argv[1])

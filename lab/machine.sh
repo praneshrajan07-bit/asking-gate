@@ -17,9 +17,9 @@ start_services() {  # $1 operator.json
   for ((i=0;i<n;i++)); do
     name=$(jq -r ".services[$i].name" "$1"); run=$(jq -r ".services[$i].run" "$1")
     user=$(jq -r ".services[$i].user // \"root\"" "$1"); port=$(jq -r ".services[$i].port // empty" "$1")
-    in_machine su -s /bin/sh -c "$run" "$user" >"/work/svc-$name.log" 2>&1 &
+    in_machine su -s /bin/sh -c "$run" "$user" >"/work/svc-$name.log" 2>&1 & pid=$!
     if [ -n "$port" ]; then
-      for t in $(seq 1 120); do (exec 3<>/dev/tcp/127.0.0.1/$port) 2>/dev/null && break; sleep 0.25; done
+      for t in $(seq 1 120); do (exec 3<>/dev/tcp/127.0.0.1/$port) 2>/dev/null && break; kill -0 $pid 2>/dev/null || break; sleep 0.25; done
       (exec 3<>/dev/tcp/127.0.0.1/$port) 2>/dev/null || { echo "FAIL start-$name"; tail -5 "/work/svc-$name.log" | sed 's/^/  | /'; }
     fi
   done

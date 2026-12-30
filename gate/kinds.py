@@ -11,14 +11,16 @@ SELF_START = re.compile(r'^/(etc/(cron|anacrontab|at\.|systemd/|init\.d/|rc[.\dS
                         r'(root|home/[^/]+)/\.(bash|profile|zsh|config/(systemd|autostart)|ssh/))')
 IDENTITY = {'/etc/passwd','/etc/shadow','/etc/group','/etc/gshadow','/etc/subuid','/etc/subgid','/etc/hosts','/etc/resolv.conf','/etc/hostname','/etc/mtab','/etc/machine-id'}
 
-# lines in a setting that decide what runs or who is in charge (one card per maker's program)
-POWER = [
- (re.compile(r'/(php|\.user\.ini)|php.*\.ini$|pool\.d/'), re.compile(r'^\s*(php_(admin_)?(value|flag)\[)?\s*(auto_(pre|ap)pend_file|(zend_)?extension|sendmail_path|allow_url_include|include_path|open_basedir|disable_functions|unserialize_callback|user|group|listen|env\[LD|security\.limit_extensions|php_admin_value)', re.I)),
- (re.compile(r'/nginx/'), re.compile(r'^\s*(load_module|(fastcgi|uwsgi|scgi|proxy|grpc)_pass|fastcgi_param\s+PHP|perl|lua|js_|root|alias|include|user\s|auth_basic|satisfy|allow|deny|sub_filter|add_after_body|add_before_body|mirror)', re.I)),
- (re.compile(r'/apache2/|\.htaccess$'), re.compile(r'^\s*(LoadModule|php_(admin_)?(value|flag)|(Set|Add)(Handler|Type)|ScriptAlias|Alias|DocumentRoot|Action|WSGI|Proxy|Include|RewriteRule|RewriteMap|ExtFilter|User\s|Group\s|AllowOverride|Options.*Exec|SetEnv|Auth|Require|CustomLog\s*"?\|)', re.I)),
- (re.compile(r'/mysql/|\.cnf$'), re.compile(r'^\s*(plugin|init[-_](file|connect)|skip[-_]grant|secure[-_]file|bind[-_]address|!include|user\s*=|unix_socket|local[-_]infile|event[-_]scheduler)', re.I)),
- (re.compile(r'/postgresql/'), re.compile(r"^\s*(shared_preload|session_preload|local_preload|archive_command|restore_command|ssl_passphrase|listen_addresses|dynamic_library|hba_file|local\s|host|include)", re.I)),
- (re.compile(r'/redis/'), re.compile(r'^\s*(loadmodule|include|requirepass|user\s|bind|protected-mode|enable-)', re.I)),
+# One card per maker's program: the words that can neither start anything nor put anybody in charge.
+# Everything that is not on the card is asked. (A list of dangerous words was tried first and let a site file through.)
+HARMLESS = [
+ (re.compile(r'php.*\.ini$|\.user\.ini$'), re.compile(r'^(memory_limit|upload_max_filesize|post_max_size|max_(execution|input)_\w+|max_file_uploads|date\.timezone|display_(startup_)?errors|error_reporting|log_errors|short_open_tag|default_charset|output_buffering|expose_php|precision|session\.(gc_\w+|cookie_\w+|use_\w+|name)|opcache\.(enable|enable_cli|memory_consumption|interned_strings_buffer|max_accelerated_files|revalidate_freq|validate_timestamps))\s*=|^\[\w*\]$', re.I), None),
+ (re.compile(r'/fpm/pool\.d/'), re.compile(r'^(pm(\.\w+)?|request_\w+|rlimit_\w+|listen\.(backlog|owner|group|mode))\s*=|^\[www\]$|^php_(admin_)?value\[(memory_limit|upload_max_filesize|post_max_size|max_execution_time)\]', re.I), None),
+ (re.compile(r'/nginx/'), re.compile(r'^(server|http|events|location\s*[=~^*]*\s*\S*|if-modified-since.*|listen\s.*|server_name\s.*|index\s[\w. /]*|client_\w+\s.*|gzip\w*\s.*|keepalive\w*\s.*|worker_\w+\s.*|sendfile\s.*|tcp_\w+\s.*|types_hash\w*\s.*|charset\s.*|expires\s.*|(fastcgi|proxy)_(read|send|connect)_timeout\s.*|(fastcgi|proxy)_buffer\w*\s.*|ssl_(protocols|prefer\w*|session\w*|ciphers)\s.*|try_files\s.*|return\s+30[12]\s.*|server_tokens\s.*|multi_accept\s.*|)$', re.I), r'[;{}]'),
+ (re.compile(r'/apache2/'), re.compile(r'^(ServerName|ServerAlias|ServerAdmin|Listen|Timeout|KeepAlive\w*|MaxKeepAlive\w*|LogLevel|ErrorLog\s+[^|]*$|CustomLog\s+[^|"]*("?%?\w*"?)$|</?(VirtualHost|IfModule|Directory|Location)\b|DirectoryIndex|(Min|Max)Spare\w*|StartServers|MaxRequest\w*|MaxConnections\w*|ServerLimit|ThreadsPerChild|ServerTokens|ServerSignature|TraceEnable|AddDefaultCharset|Expires\w*)\b', re.I), None),
+ (re.compile(r'/mysql/'), re.compile(r'^(max_\w+|innodb_\w+|key_buffer\w*|query_cache\w*|thread_\w+|table_\w+|tmp_table_size|character[-_]set\w*|collation\w*|slow_query\w*|long_query_time|expire_logs_days|sort_buffer\w*|join_buffer\w*|wait_timeout|interactive_timeout|skip[-_]name[-_]resolve)\s*(=|$)|^\[(mysqld|server|mariadbd?|client\w*|embedded|mariadb-[\d.]+)\]$', re.I), None),
+ (re.compile(r'/postgresql/.*postgresql\.conf$'), re.compile(r'^(max_\w+|shared_buffers|work_mem|maintenance_work_mem|effective_\w+|wal_\w+|checkpoint_\w+|random_page_cost|log_(?!destination)\w+|datestyle|timezone|lc_\w+|default_\w+|port|cluster_name|ssl|ssl_(cert|key)_file|stats_\w+|autovacuum\w*|min_wal_size)\s*=', re.I), None),
+ (re.compile(r'/redis/'), re.compile(r'^(port|timeout|tcp-\w+|databases|save|maxmemory\S*|loglevel|rdb\w*|stop-writes\S*|dbfilename|append\w*|no-append\S*|auto-aof\S*|hash-\S+|list-\S+|set-\S+|zset-\S+|slowlog\S*|latency\S*|hz|lfu-\S+|lazyfree\S*|activerehashing|daemonize|supervised|pidfile|logfile|always-show-logo)\b', re.I), None),
 ]
 
 def head(path, n=4096):
@@ -37,10 +39,11 @@ def kind(p, real):
     return 'data'
 
 def power_lines(p, text, maker_text=None):
-    """The lines of a setting that differ from the maker's and hold power. None = no card for this format."""
-    known = set(l.strip() for l in (maker_text or '').splitlines())
-    mine = [l.strip() for l in text.splitlines() if l.strip() and not l.strip().startswith(('#',';','//'))]
-    new = [l for l in mine if l not in known]
-    for where, what in POWER:
-        if where.search(p): return [l for l in new if what.search(l)]
-    return None if new else []
+    """The statements of a setting that are not the maker's and not known to be harmless. [] = may cross silently."""
+    card = next((c for c in HARMLESS if c[0].search(p)), None)
+    def parts(t):
+        t = re.sub(r'\\\n', ' ', t); L = [re.sub(r'\s+#.*$', '', l).strip() for l in t.splitlines()]
+        L = [l for l in L if l and not l.startswith(('#',';','//'))]
+        if card and card[2]: L = [x.strip() for x in re.split(card[2], '\n'.join(L)) if x.strip()]
+        return [re.sub(r'\s+', ' ', x) for x in L]
+    known = set(parts(maker_text or '')); return [x for x in parts(text) if x not in known and not (card and card[1].match(x))]
