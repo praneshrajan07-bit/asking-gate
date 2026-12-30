@@ -6,17 +6,27 @@ from inside import inside, rd
 OLD, FRESH, STATE, UP = '/old/yesterday', '/fresh', '/work/state', '/work/up'
 def lines(f):
     root = next(r for r in (OLD, FRESH, UP) if f.startswith(r+'/')); return (rd(root, f[len(root):]) or '').splitlines()
+NAME = re.compile(r'^[A-Za-z_][\w.-]{0,31}\$?$')
+def table(f, need, numbers, notes):
+    """the lines of an account file that can be read as such; a half-broken file must not stop the rest"""
+    out = []
+    for l in lines(f):
+        x = l.split(':')
+        if len(x) >= need and NAME.match(x[0]) and all(x[i].isdigit() and int(x[i]) < 2**31 for i in numbers): out.append(l)
+        elif l.strip(): notes.append(f'{f[len(OLD):]}: a line that is not an account was left out: {l[:60]!r}')
+    return out
 def accounts():
     os.makedirs(STATE, exist_ok=True); os.makedirs(UP+'/etc', exist_ok=True); notes = []
     pw, gr, sh = lines(FRESH+'/etc/passwd'), lines(FRESH+'/etc/group'), lines(FRESH+'/etc/shadow')
     un, gn = {l.split(':')[0]:l.split(':')[2] for l in pw}, {l.split(':')[0]:l.split(':')[2] for l in gr}; umap, gmap = {}, {}
-    for l in lines(OLD+'/etc/group'):
+    old_gr, old_pw = table(OLD+'/etc/group', 3, (2,), notes), table(OLD+'/etc/passwd', 7, (2,3), notes)
+    for l in old_gr:
         n, _, g, mem = (l.split(':')+['','','',''])[:4]
         if n in gn: gmap[g] = int(gn[n]); continue
         if g == '0': notes.append(f'group {n} claimed number 0; not created'); continue
         new = g if g not in gn.values() else str(max(int(x) for x in gn.values() if int(x) < 60000)+1); gn[n] = new; gmap[g] = int(new); gr.append(f'{n}:x:{new}:')
     POWER = {'root','sudo','adm','wheel','docker','shadow','disk','lxd','kvm','staff'}
-    for l in lines(OLD+'/etc/passwd'):
+    for l in old_pw:
         f = l.split(':'); 
         if len(f) < 7: continue
         n, u, g = f[0], f[2], f[3]
@@ -24,7 +34,7 @@ def accounts():
         if u == '0': notes.append(f'account {n} claimed the rights of root; not created'); continue
         new = u if u not in un.values() else str(max(int(x) for x in un.values() if int(x) < 60000)+1); un[n] = new; umap[u] = int(new)
         pw.append(f'{n}:x:{new}:{gmap.get(g,g)}:{f[4]}:{f[5]}:/usr/sbin/nologin'); sh.append(f'{n}:!:19000:0:99999:7:::')
-    for l in lines(OLD+'/etc/group'):                                           # memberships that give no power
+    for l in old_gr:                                                            # memberships that give no power
         n, _, _, mem = (l.split(':')+['','','',''])[:4]
         if mem and n not in POWER:
             for i, x in enumerate(gr):

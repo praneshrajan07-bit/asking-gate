@@ -12,4 +12,4 @@ mkdir -p "$here/out"
 box="run-$name-$mode-$$"; trap 'docker rm -f "$box" >/dev/null 2>&1' EXIT TERM INT
 docker run --rm --name "$box" --privileged --memory 2g --cpus 4 --label recovery-lab=1 -e CASE=$(basename "$case") -v /work -v recovery-cache:/cache \
   --mount type=image,source=$name:yesterday,target=/old/yesterday --mount type=image,source=$name:month,target=/old/month --mount type=image,source=$name:year,target=/old/year \
-  --mount type=image,source=$tag,target=/fresh -v "$case:/case:ro" -v "$here/gate:/gate:ro" -v "$here/lab:/lab:ro" -v "$here/out:/out" recovery-lab python3 -B /lab/new.py "$mode" ${3:-}
+  --mount type=image,source=$tag,target=/fresh -v "$case:/case:ro" -v "$here/gate:/gate:ro" -v "$here/lab:/lab:ro" -v "$here/out:/out" recovery-lab python3 -B /lab/new.py "$mode" "${@:3}"

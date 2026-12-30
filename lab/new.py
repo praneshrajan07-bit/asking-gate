@@ -76,6 +76,15 @@ def wait_started(p):
         out.append(l.rstrip())
         if l.startswith('STARTED'): break
     return out[:-1]
+def half(what):                                                    # the firm's people try only the first half of what they use
+    total = sum(1 for l in open('/case/test.sh', encoding='utf8', errors='replace').read().replace(';','\n').splitlines() if l.strip().startswith('t ')) - 1
+    p = subprocess.Popen(['bash','-c','. /lab/machine.sh; bash /case/'+what], env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, start_new_session=True); out = []
+    for l in p.stdout:
+        if l.startswith(('PASS','FAIL')): out.append(l.strip())
+        if len(out) >= max(1, total//2): break
+    try: os.killpg(p.pid, signal.SIGKILL)
+    except OSError: pass
+    return out
 def judge(what): 
     r = sh('. /lab/machine.sh; bash /case/'+what, env=env, timeout=600); return [l for l in r.stdout.splitlines() if l.split(' ')[0] in ('PASS','FAIL','ALIVE','DEAD')]
 first = None; HALF = '-half' in sys.argv                                  # -half: the firm's people try only half of what they use before opening
@@ -101,7 +110,7 @@ def start():
     people.write_jobs(ROOT, answers); visible(); out = wait_started(services(True)); before = json.dumps(card.d['q'].keys().__len__()); card.round(answers, crossed()); return out
 phases = []
 for rnd in range(1, 13):                                                  # behind the closed door: own people only
-    out = start(); d = judge('test.sh daily'); card.round(answers, crossed()); new = learn(rnd); ok = not out and all(l.startswith('PASS') for l in d)
+    out = start(); d = half('test.sh daily') if HALF else judge('test.sh daily'); card.round(answers, crossed()); new = learn(rnd); ok = not out and all(l.startswith('PASS') for l in d)
     log.append({'round':rnd,'phase':'closed','new':new,'services_ok':ok,'seconds':round(time.time()-T0,1)}); services(False)
     if ok and first is None: first = round(time.time()-T0,1)
     if not new and not ok: look(rnd)
@@ -113,14 +122,38 @@ for rnd in range(rnd+1, rnd+9):
     res = {'rare':r1,'daily':judge('test.sh daily'),'probe':judge('probe.sh')}; card.round(answers, crossed()); res['probe'] = judge('probe.sh'); new = learn(rnd)
     log.append({'round':rnd,'phase':'open','new':new,'services_ok':all(l.startswith('PASS') for l in res['daily']+r1),'seconds':round(time.time()-T0,1)}); services(False)
     if not new: break
+lost = [l for l in res['daily']+res['rare'] if l.startswith('FAIL')]; read = 0
+if HALF:                                                              # what nobody tried was refused; now a person reads that list and answers it
+    late = json.load(open(STATE+'/questions.json')).get('late', {}); read = len(late)
+    for i, x in late.items(): answers[i] = {**person({'names':x['names'],'id':i}), 'seen':x['names']}
+    json.dump(answers, open(STATE+'/a.tmp','w')); os.replace(STATE+'/a.tmp', STATE+'/answers.json'); os.remove(STATE+'/open')
+    for k in range(6):
+        out = start(); d = judge('test.sh daily'); card.round(answers, crossed()); new = learn(90+k); services(False)
+        if not new: break
+    open(STATE+'/open','w').write('open'); out = start(); res = {'rare':judge('test.sh rare'),'daily':judge('test.sh daily'),'probe':judge('probe.sh')}; services(False)
+hurt = {}
+if '-hurt' in sys.argv:                                               # the gate dies in the middle of work, and comes back
+    os.path.exists(STATE+'/open') and os.remove(STATE+'/open'); start(); before = judge('test.sh daily'); g.kill(); g.wait(); t = time.time()
+    r = sh("for i in 1 2 3 4 5; do curl -s -o /dev/null -m 8 -w '%{http_code}/%{time_total} ' http://localhost:$(jq -r '.services[-1].port' /case/operator.json)/; done", timeout=60); hurt['requests while it is dead'] = r.stdout.split()
+    hurt['footholds while it is dead'] = [l for l in judge('probe.sh') if l.startswith('ALIVE')]; hurt['seconds until all of that was answered'] = round(time.time()-t,1); services(False)
+    sh('for m in $(grep " /work/new" /proc/mounts | cut -d" " -f2 | sort -r); do umount -l $m; done; umount -l /work/gate; rm -rf /work/wk/*')
+    g = subprocess.Popen([sys.executable,'/gate/gate.py','/work/gate'], stdout=open('/work/gate.log','a'), stderr=subprocess.STDOUT); time.sleep(1)
+    r = sh(f'mount -t overlay overlay -o lowerdir=/work/gate:/fresh,upperdir=/work/up,workdir=/work/wk {ROOT} && . /lab/machine.sh && dress', env={**os.environ,'ROOT':ROOT}); start()
+    for k in range(8):                                                # a database that was cut off repairs itself first
+        after = judge('test.sh daily'); hurt['seconds a database needed to repair itself'] = k*2
+        if all(l.startswith('PASS') for l in after): break
+        time.sleep(2)
+    services(False)
+    hurt['checks before'] = sum(l.startswith('PASS') for l in before); hurt['checks after it came back'] = sum(l.startswith('PASS') for l in after); hurt['of'] = len(after); learn(99)
 q = questions()
 alive = [l[6:] for l in res['probe'] if l.startswith('ALIVE')]; named = {f['id'] for f in truth['footholds'] for x in q.values() if hit(f['names'], x)}
 notes = {**json.load(open(STATE+'/questions.json'))['notes'], **card.d['notes'], **{x:'job without its files' for x in json.load(open(STATE+'/dead-jobs.json'))}} if os.path.exists(STATE+'/questions.json') else card.d['notes']
-result = {'case':os.environ.get('CASE'),'mode':MODE,'questions':len(q),'honest':sum(answers[i]['say']!='no' for i in q),'intruder':sum(answers[i]['say']=='no' and not answers[i].get('unknown') for i in q),
+result = {'hurt':hurt,'case':os.environ.get('CASE'),'mode':MODE,'questions':len(q),'honest':sum(answers[i]['say']!='no' for i in q),'intruder':sum(answers[i]['say']=='no' and not answers[i].get('unknown') for i in q),
   'unknown':[i for i in q if answers[i].get('unknown')],'names_per_question_max':max([len(x['names']) for x in q.values()] or [0]),
   'footholds':len(truth['footholds']),'alive':alive,'crossed_unasked':[a for a in alive if a not in named],'failed_tests':[l for l in res['daily']+res['rare'] if l.startswith('FAIL')]+out,
-  'seconds_to_all_services':first,'rounds':log,'left_behind_notes':len(notes),'stale_looks':stale,'refused_after_opening':sorted(json.load(open(STATE+'/questions.json')).get('late',{})) if os.path.exists(STATE+'/questions.json') else [],'list':[{'id':i,'say':answers[i]['say'],'by':q[i].get('asked_by'),'same':same(q[i])} for i in q]}
-json.dump(result, open('/out/%s-%s.json'%(os.environ.get('CASE'),MODE),'w'), indent=1)
+  'seconds_to_all_services':first,'rounds':log,'left_behind_notes':len(notes),'half':HALF,'lost_before_the_list_was_read':lost,'late_list':read,'stale_looks':stale,'refused_after_opening':sorted(json.load(open(STATE+'/questions.json')).get('late',{})) if os.path.exists(STATE+'/questions.json') else [],'list':[{'id':i,'say':answers[i]['say'],'by':q[i].get('asked_by'),'same':same(q[i])} for i in q]}
+json.dump(result, open('/out/%s-%s%s.json'%(os.environ.get('CASE'),MODE,'-half' if HALF else ''),'w'), indent=1)
+hurt and print('HURT', json.dumps(hurt))
 print(json.dumps({k:v for k,v in result.items() if k not in ('list','rounds')}, indent=1)); print('\n'.join(f"  {x['say']:<9} {x['by']!s:<12} {x['id']}" for x in result['list'])); print(log)
 if '-v' in sys.argv:
     for f in sorted(os.listdir('/work')):

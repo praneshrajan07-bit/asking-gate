@@ -32,7 +32,12 @@ class Judge:
     def __init__(s, wait=True):
         s.own, s.conf = package_files(FRESH); s.makers = makers.Makers(OLD); s.wait = wait
         s.q, s.memo, s.notes, s.answers, s.stamp, s.lock = {}, {}, {}, {}, 0, threading.RLock(); s.outside = False; s.late = {}; s.quiet = {}; s.sqlite = {}; s.left = set()
-        os.makedirs(STATE, exist_ok=True); s.originals = '/work/originals'; s.oldmaps = {}
+        os.makedirs(STATE, exist_ok=True)
+        try:                                                                       # after a restart it goes on from what it knew
+            d = json.load(open(STATE+'/questions.json')); s.q = {x['id']:x for x in d['questions']}; s.notes = d['notes']; s.late = d.get('late', {})
+            s.quiet = dict.fromkeys(d.get('quiet', []), 1); s.sqlite = dict.fromkeys(d.get('sqlite', []), 1); s.left = {p for p, w in s.notes.items() if w.endswith('left behind')}
+        except (OSError, ValueError): pass
+        s.originals = '/work/originals'; s.oldmaps = {}
     # ---- questions -----------------------------------------------------------------------------------------------
     def reload(s):
         try: m = os.stat(STATE+'/answers.json').st_mtime_ns
@@ -76,7 +81,11 @@ class Judge:
         with s.lock:
             s.reload()
             if p in s.memo: return s.memo[p]
-            s.outside = outside; n = len(s.late); r = s._decide(p, who); s.outside = False
+            s.outside = outside
+            try: r = s._decide(p, who)
+            except makers.Unreachable as e:                                        # fail closed, say so once, and ask the maker again next time
+                s.note('maker:'+str(e), 'cannot be reached; everything only this maker could vouch for is held back'); return None
+            finally: s.outside = False
             if not outside or r is not None: s.memo[p] = r
             return r
     def _decide(s, p, who):
@@ -163,32 +172,40 @@ def serve(j, mount):
             except (OSError, AttributeError): break
             if pid <= 1: break
         return True
+    MISS = object()
+    def known(p):                                                              # one look, never two: another thread may be forgetting everything right now
+        f = MISS if j.changed() else j.memo.get(p, MISS)
+        return j.decide(p, who(), outside()) if f is MISS else f
+    real_name = lambda p: os.fsdecode(p.encode('latin-1')); wire = lambda n: os.fsencode(n).decode('latin-1')
     class Gate(fuse.Operations):
-        use_ns = True
+        use_ns = True                                                          # names are bytes: an old disk may hold names in any alphabet's old spelling
         def getattr(s, p, fh=None):
-            f = j.memo[p] if p in j.memo and not j.changed() else j.decide(p, who(), outside())
+            p = real_name(p)
+            f = known(p)
             if f is None: raise fuse.FuseOSError(errno.ENOENT)
             a = os.lstat(f); b = os.lstat(OLD+p); mode = b.st_mode & ~0o6000 if stat.S_ISREG(b.st_mode) else b.st_mode
             return {'st_mode':mode,'st_size':a.st_size,'st_nlink':1 if not stat.S_ISDIR(b.st_mode) else 2,'st_mtime':b.st_mtime_ns,'st_atime':b.st_atime_ns,'st_ctime':b.st_ctime_ns,
                     'st_uid':users['u'].get(str(b.st_uid),b.st_uid),'st_gid':users['g'].get(str(b.st_gid),b.st_gid),'st_blocks':a.st_blocks}
         def readdir(s, p, fh):
+            p = real_name(p)
             out = ['.','..']
             for n in os.listdir(OLD+p):
                 q = (p if p != '/' else '')+'/'+n
                 if FRESH_ONLY.search(q) or q in j.left or j.memo.get(q,1) is None: continue
-                out.append(n)
+                out.append(wire(n))
             return out
         def open(s, p, fl):
-            f = j.memo[p] if p in j.memo and not j.changed() else j.decide(p, who(), outside())
+            p = real_name(p)
+            f = known(p)
             if f is None: raise fuse.FuseOSError(errno.ENOENT)
             return os.open(f, os.O_RDONLY)
         def read(s, p, n, o, fh): return os.pread(fh, n, o)
         def release(s, p, fh): os.close(fh); return 0
-        def readlink(s, p): return os.readlink(OLD+p)
+        def readlink(s, p): p = real_name(p); return wire(os.readlink(OLD+p))
         def statfs(s, p): v = os.statvfs(OLD); return {k:getattr(v,k) for k in ('f_bsize','f_frsize','f_blocks','f_bfree','f_bavail','f_files','f_ffree','f_namemax')}
-    fuse.FUSE(Gate(), mount, foreground=True, ro=True, allow_other=True, use_ino=False, attr_timeout=600, entry_timeout=600, negative_timeout=0, kernel_cache=True, nothreads=False)
+    fuse.FUSE(Gate(), mount, encoding='latin-1', foreground=True, ro=True, allow_other=True, use_ino=False, attr_timeout=600, entry_timeout=600, negative_timeout=0, kernel_cache=True, nothreads=False)
 
 if __name__ == '__main__':
     j = Judge()
-    if os.path.exists(STATE+'/walk.json'): j.q = {x['id']:x for x in json.load(open(STATE+'/walk.json'))['questions']}
+    if os.path.exists(STATE+'/walk.json'): j.q = {**j.q, **{x['id']:x for x in json.load(open(STATE+'/walk.json'))['questions']}}
     serve(j, sys.argv[1])

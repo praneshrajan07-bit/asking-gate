@@ -1,15 +1,20 @@
 """Who vouches for a file? The maker's own published checksums, never a list found on the old disk."""
 from inside import inside, rd
-import hashlib, io, json, os, re, tarfile, urllib.request, zipfile, functools
+import hashlib, io, json, os, re, tarfile, time, urllib.error, urllib.request, zipfile, functools
 CACHE = os.environ.get('MAKER_CACHE', '/cache')
 
+class Unreachable(Exception): pass
+BACK_OFF = {}
 def fetch(url):
     os.makedirs(CACHE, exist_ok=True); f = os.path.join(CACHE, hashlib.sha256(url.encode()).hexdigest()[:32])
     if os.path.exists(f): return open(f,'rb').read() or None
+    host = url.split('/')[2]
+    if time.time()-BACK_OFF.get(host, 0) < 10: raise Unreachable(host)              # do not let every file wait for the same silence
     try: b = urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent':'recovery-gate'}), timeout=30).read()
     except urllib.error.HTTPError as e:
-        if e.code != 404: raise
+        if e.code != 404: BACK_OFF[host] = time.time(); raise Unreachable(host)
         b = b''
+    except OSError: BACK_OFF[host] = time.time(); raise Unreachable(host)
     t = f+'.%d'%os.getpid(); open(t,'wb').write(b); os.replace(t, f); return b or None
 
 def _zip(url, strip=1):
