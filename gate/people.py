@@ -67,9 +67,16 @@ def jobs():
     """-> [{id, file, line, names}]  every job no maker brought along"""
     out, dead = [], []
     def packed(f): return any(f in (rd(OLD, f'/var/lib/dpkg/info/{x}') or '').splitlines() for x in os.listdir(OLD+'/var/lib/dpkg/info') if x.endswith('.list')) if os.path.isdir(OLD+'/var/lib/dpkg/info') else False
+    def born(fs, l):
+        """the oldest copy that already held this very job"""
+        def there(c, f):
+            p = f'/old/{c}{f}'
+            if os.path.islink(OLD+f): return os.path.islink(p) and os.readlink(p) == os.readlink(OLD+f)
+            t = rd('/old/'+c, f); return t is not None and (l in t.splitlines() if CRON.match(l) else t == rd(OLD, f))
+        return next((c for c in ('year','month') if os.path.isdir('/old/'+c) and all(there(c, f) for f in fs)), 'yesterday')
     def add(f, l, files=None):
         if re.search(r'(^|[\s=<>"\'])/(tmp|var/tmp|dev/shm|run)/\S', l) and not re.search(r'[>]\s*/(tmp|var/tmp|dev/shm|run)/', l): dead.append(l); return
-        out.append({'id':'job:%s:%s'%(f, hashlib.sha256(l.encode()).hexdigest()[:8]), 'file':f, 'line':l, 'files':files or [f], 'names':list(dict.fromkeys((files or [f])+[l]))})
+        out.append({'id':'job:%s:%s'%(f, hashlib.sha256(l.encode()).hexdigest()[:8]), 'file':f, 'line':l, 'since':born(files or [f], l), 'files':files or [f], 'names':list(dict.fromkeys((files or [f])+[l]))})
     for d in ('/etc/cron.d','/var/spool/cron/crontabs'):
         for n in sorted(os.listdir(OLD+d)) if os.path.isdir(OLD+d) else []:
             f = f'{d}/{n}'; known = set(lines(FRESH+f))

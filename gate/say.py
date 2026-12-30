@@ -4,7 +4,10 @@ AGE = {'year':'It was already there a year ago.','month':'It was already there a
 SECRET = re.compile(r'(?i)((?:pass\w*|secret\w*|token|api_?key)["\']?\s*(?:=>|[=:,])\s*["\']?)[^\s"\',;]+|\$\w{1,10}\$[\w./$]{8,}')
 def short(s, n=110):
     s = SECRET.sub(lambda m: (m.group(1) or '')+'(hidden)', re.sub(r'\s+', ' ', str(s)).strip()); return s if len(s) <= n else s[:n-1]+'…'
-def when(line):
+def when(line, f=''):
+    m = re.match(r'/etc/cron\.(hourly|daily|weekly|monthly)/', f)
+    if m: return {'hourly':'every hour','daily':'every day','weekly':'every week','monthly':'every month'}[m.group(1)]
+    if f.startswith(('/etc/systemd/','/etc/init.d/','/etc/rc.local')): return 'together with the machine, or when a service starts'
     m = re.match(r'(@\w+|\S+ \S+ \S+ \S+ \S+)\s', line); t = m.group(1) if m else ''
     if t.startswith('@'): return {'@reboot':'every time the machine starts','@daily':'every day','@hourly':'every hour','@weekly':'every week','@monthly':'every month','@yearly':'every year'}.get(t, 'at set times')
     f = t.split()
@@ -12,8 +15,12 @@ def when(line):
     return 'every few minutes' if f[1] == '*' else 'once a year' if f[3] != '*' and f[2] != '*' else 'once a month' if f[2] != '*' else 'once a week' if f[4] != '*' else 'every day'
 def what(q):
     d = q.get('detail') if isinstance(q.get('detail'), dict) else {}; k = q.get('kind'); n = q['names'][0] if q['names'] else ''; more = len(q['names'])-1; also = f' (and {more} more files)' if more > 0 else ''
-    if k == 'job': return f'Something starts {when(str(q.get("detail","")))}: {short(q.get("detail",""))}'
-    if k == 'account': return f'Somebody has power in the database: {short(n, 60)}'
+    if k == 'job':
+        l = str(q.get('detail','')); r = l.replace('(link to) ','') if l.startswith('(link') else n if l.startswith('(') else l
+        if l == '(library folder)': return f'{n} adds a folder from which every program may load parts.'
+        if l == '(trusted certificate)': return f'With {n} this machine trusts whoever holds that certificate.'
+        return f'Something starts {when(l, n)}: {short(r)}'
+    if k == 'account': return f'Somebody has power in the database or program: {n.split("admin:",1)[-1][:60]}'
     if k in ('trigger','event','routine'): return f'The database does something by itself ({k} {short(q["names"][-1], 50)}).'
     if k == 'power': return f'{n} decides who may log in, or what runs in every program.'
     if k == 'identity': return 'The machine\'s own identity: by it, others know that it is really your machine.'
@@ -29,7 +36,8 @@ def what(q):
 def say(q, without=None, older=None):
     """-> list of short lines"""
     d = q.get('detail') if isinstance(q.get('detail'), dict) else {}; out = [what(q)]
-    if d.get('since') in AGE and q.get('kind') != 'unit': out.append(AGE[d['since']])
+    since = q.get('since') or d.get('since')
+    if since in AGE: out.append(AGE[since])
     diff = [l for l in d.get('changed', []) if re.match(r'[+-](?![+-])', l)] if d.get('changed') != ['new file'] else []
     if diff: out.append('What changed: ' + ' | '.join(short(l, 90) for l in diff[:4]) + (f' | … {len(diff)-4} more lines' if len(diff) > 4 else ''))
     elif d.get('lines') and q.get('kind') in ('setting','power'): out.append('It says: ' + ' | '.join(short(l, 90) for l in d['lines'][:4]) + (f' | … {len(d["lines"])-4} more lines' if len(d['lines']) > 4 else ''))

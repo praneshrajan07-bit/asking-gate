@@ -28,7 +28,7 @@ class Cards:
     @property
     def d(s): return {w:{k:v for c in s.c for k,v in c.d[w].items()} for w in ('q','notes')}
 card = Cards(); jobs = {}; rehearsed = {}
-for x in people.jobs(): jobs[x['id']] = {'id':x['id'],'kind':'job','title':f"job in {x['file']}",'names':x['names'],'detail':x['line'],'asked_by':'start'}
+for x in people.jobs(): jobs[x['id']] = {'id':x['id'],'kind':'job','title':f"job in {x['file']}",'names':x['names'],'detail':x['line'],'since':x['since'],'asked_by':'start'}
 def questions():
     q = dict(jobs)
     for f in ('questions.json','walk.json'):
@@ -233,7 +233,7 @@ notes = {**json.load(open(STATE+'/questions.json'))['notes'], **card.d['notes'],
 result = {'hurt':hurt,'case':os.environ.get('CASE'),'mode':MODE,'questions':len(q),'honest':sum(answers[i]['say']!='no' for i in q),'intruder':sum(answers[i]['say']=='no' and not answers[i].get('unknown') for i in q),
   'unknown':[i for i in q if answers[i].get('unknown')],'names_per_question_max':max([len(x['names']) for x in q.values()] or [0]),
   'footholds':len(truth['footholds']),'alive':alive,'crossed_unasked':[a for a in alive if a not in named],'looks':looks,'a_wrong_yes_lets_him_in':tempting,'left_out_and_not_missed':[i for i in spare if i not in dated],'older_version_was_enough':dated,'without_it':without,'failed_tests':[l for l in res['daily']+res['rare'] if l.startswith('FAIL')]+out,
-  'seconds_to_all_services':first,'rounds':log,'left_behind_notes':len(notes),'half':HALF,'lost_before_the_list_was_read':lost,'late_list':read,'stale_looks':stale,'refused_after_opening':sorted(json.load(open(STATE+'/questions.json')).get('late',{})) if os.path.exists(STATE+'/questions.json') else [],'list':[{'id':i,'say':answers[i]['say'],'by':q[i].get('asked_by'),'same':same(q[i]),'since':q[i]['detail'].get('since') if isinstance(q[i].get('detail'), dict) else None,'kind':q[i].get('kind'),'words':say.say(q[i], without.get(i))} for i in q]}
+  'seconds_to_all_services':first,'rounds':log,'left_behind_notes':len(notes),'half':HALF,'lost_before_the_list_was_read':lost,'late_list':read,'stale_looks':stale,'refused_after_opening':sorted(json.load(open(STATE+'/questions.json')).get('late',{})) if os.path.exists(STATE+'/questions.json') else [],'list':[{'id':i,'say':answers[i]['say'],'by':q[i].get('asked_by'),'same':same(q[i]),'since':q[i].get('since') or (q[i]['detail'].get('since') if isinstance(q[i].get('detail'), dict) else None),'kind':q[i].get('kind'),'words':say.say(q[i], without.get(i))} for i in q]}
 json.dump(result, open('/out/%s-%s%s.json'%(os.environ.get('CASE'),MODE,('-need' if NEED else '')+('-older' if OLDER else '')+('-half' if HALF else '')),'w'), indent=1)
 hurt and print('HURT', json.dumps(hurt))
 print(json.dumps({k:v for k,v in result.items() if k not in ('list','rounds')}, indent=1)); print('\n'.join(f"  {x['say']:<9} {x['by']!s:<12} {x['id']}" for x in result['list'])); print(log)
