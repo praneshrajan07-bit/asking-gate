@@ -8,7 +8,9 @@ class KvCard(Card):
     def round(s, answers, crossed):
         if not os.path.exists(ROOT+'/usr/bin/redis-cli'): return
         if 'PONG' not in s.r('PING'):
-            m = re.search(r'^\s*requirepass\s+"?([^"\s]+)', open(ROOT+'/etc/redis/redis.conf', errors='replace').read(), re.M) if os.path.exists(ROOT+'/etc/redis/redis.conf') else None
+            try: conf = open(ROOT+'/etc/redis/redis.conf', errors='replace').read()
+            except OSError: conf = ''                                                 # not there, or closed until somebody has answered
+            m = re.search(r'^\s*requirepass\s+"?([^"\s]+)', conf, re.M)
             s.d['pw'] = m and m.group(1)
             if 'PONG' not in s.r('PING'): return
         if not s.d.get('seen'):

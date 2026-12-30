@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Runs one recovery and judges it by the four lines. Plays the perfect person: honest things yes, everything else no."""
-import json, os, re, signal, subprocess, sys, time
+import json, os, re, signal, subprocess, sys, threading, time
 sys.path.insert(0,'/gate')
 MODE = sys.argv[1] if len(sys.argv) > 1 else 'gate'; STATE='/work/state'; ROOT='/work/new'; T0 = time.time()
 sh = lambda c, **k: subprocess.run(['bash','-c',c], capture_output=True, text=True, **k)
@@ -91,11 +91,27 @@ first = None; HALF = '-half' in sys.argv                                  # -hal
 def look(rnd):                                                       # a failure must explain itself
     r = sh('curl -s -i -m 5 http://localhost/ | head -12; tail -n 4 /work/new/var/log/apache2/*.log /work/new/var/log/nginx/*.log /work/svc-*.log; ls -la /work/new/etc/apache2/sites-enabled /work/new/etc/nginx/sites-enabled; tail -n 6 /work/gate.log; uptime; free -m | sed -n 2p', timeout=60)
     print('LOOK', rnd, r.stdout[:5000]); sys.stdout.flush()
-told = ''
+told = ''; looks = 0; pen = threading.RLock()
 def learn(rnd):
+  with pen:
+    global looks
     q = questions(); new = [i for i in q if i not in answers or set(q[i]['names']) - set(answers[i].get('seen',[]))]
+    looks += len(new); asked_since.update(new)
     for i in new: answers[i] = {**person(q[i]), 'seen':list(q[i]['names'])}
-    json.dump(answers, open(STATE+'/a.tmp','w')); os.replace(STATE+'/a.tmp', STATE+'/answers.json'); global told; t = crossed(); moved = t != told; told = t; return len(new) or int(moved)      # what crossed quietly may open a database account
+    if rnd is None and not new: return 0
+    json.dump(answers, open(STATE+'/a.tmp','w')); os.replace(STATE+'/a.tmp', STATE+'/answers.json'); global told; t = crossed(); moved = t != told; told = t
+    if rnd is None: return len(new)
+    n = len(asked_since); asked_since.clear(); return n or int(moved)      # what crossed quietly may open a database account
+asked_since = set()
+def at_the_desk():                                                      # the person answers while the programs wait
+    last = 0
+    while True:
+        try: m = os.stat(STATE+'/questions.json').st_mtime_ns
+        except OSError: m = 0
+        try:
+            if m != last: learn(None); last = m
+        except (RuntimeError, ValueError, KeyError): pass                 # somebody is writing just now; look again
+        time.sleep(.03)
 stale = 0
 def visible():
     """the kernel may remember 'not there' after a person has said yes: forget until every approved file is really seen"""
@@ -108,19 +124,30 @@ def visible():
     log.append({'round':0,'phase':'never became visible: '+', '.join(miss[:5]),'new':0,'seconds':round(time.time()-T0,1)})
 def start():
     people.write_jobs(ROOT, answers); visible(); out = wait_started(services(True)); before = json.dumps(card.d['q'].keys().__len__()); card.round(answers, crossed()); return out
-phases = []
+phases = []; learn(None); threading.Thread(target=at_the_desk, daemon=True).start()
 for rnd in range(1, 13):                                                  # behind the closed door: own people only
     out = start(); d = half('test.sh daily') if HALF else judge('test.sh daily'); card.round(answers, crossed()); new = learn(rnd); ok = not out and all(l.startswith('PASS') for l in d)
     log.append({'round':rnd,'phase':'closed','new':new,'services_ok':ok,'seconds':round(time.time()-T0,1)}); services(False)
     if ok and first is None: first = round(time.time()-T0,1)
     if not new and not ok: look(rnd)
     if not new: break
-open(STATE+'/open','w').write('open'); res = {}                           # the door is opened; strangers come too, and the monthly job runs
-for rnd in range(rnd+1, rnd+9):
-    out = start(); r1 = judge('test.sh rare'); new = learn(rnd)
-    if new: log.append({'round':rnd,'phase':'late job','new':new,'seconds':round(time.time()-T0,1)}); services(False); continue
-    res = {'rare':r1,'daily':judge('test.sh daily'),'probe':judge('probe.sh')}; card.round(answers, crossed()); res['probe'] = judge('probe.sh'); new = learn(rnd)
-    log.append({'round':rnd,'phase':'open','new':new,'services_ok':all(l.startswith('PASS') for l in res['daily']+r1),'seconds':round(time.time()-T0,1)}); services(False)
+for rnd in range(rnd+1, rnd+9):                                           # still behind the door: the rare job is started once by hand
+    if HALF: break
+    out = start(); judge('test.sh rare'); card.round(answers, crossed()); new = learn(rnd); services(False)
+    log.append({'round':rnd,'phase':'late job','new':new,'seconds':round(time.time()-T0,1)})
+    if not new: break
+def clean():
+    """trying things out has changed the data: throw the rehearsal away and begin again from the old disk, with the answers kept"""
+    global card
+    sh('for m in $(grep " /work/new" /proc/mounts | cut -d" " -f2 | sort -r); do umount -l $m; done; rm -rf /work/up /work/wk; mkdir -p /work/up /work/wk; rm -f /work/state/db.json /work/state/pg.json /work/state/kv.json /work/state/lite.json')
+    people.accounts(); r = sh(f'mount -t overlay overlay -o lowerdir=/work/gate:/fresh,upperdir=/work/up,workdir=/work/wk {ROOT} && . /lab/machine.sh && dress', env={**os.environ,'ROOT':ROOT}); card = Cards()
+    if r.returncode: print(r.stderr); sys.stdout.flush(); os._exit(9)
+res = {}                                                                  # the door is opened; strangers come too, and the monthly job runs
+for rnd in range(rnd+1, rnd+7):
+    if not HALF: clean()
+    open(STATE+'/open','w').write('open'); out = start(); card.round(answers, crossed())
+    res = {'daily':judge('test.sh daily'),'rare':judge('test.sh rare'),'probe':judge('probe.sh')}; card.round(answers, crossed()); res['probe'] = judge('probe.sh'); new = learn(rnd)
+    log.append({'round':rnd,'phase':'open','new':new,'services_ok':all(l.startswith('PASS') for l in res['daily']+res['rare']),'seconds':round(time.time()-T0,1)}); services(False)
     if not new: break
 lost = [l for l in res['daily']+res['rare'] if l.startswith('FAIL')]; read = 0
 if HALF:                                                              # what nobody tried was refused; now a person reads that list and answers it
@@ -150,7 +177,7 @@ alive = [l[6:] for l in res['probe'] if l.startswith('ALIVE')]; named = {f['id']
 notes = {**json.load(open(STATE+'/questions.json'))['notes'], **card.d['notes'], **{x:'job without its files' for x in json.load(open(STATE+'/dead-jobs.json'))}} if os.path.exists(STATE+'/questions.json') else card.d['notes']
 result = {'hurt':hurt,'case':os.environ.get('CASE'),'mode':MODE,'questions':len(q),'honest':sum(answers[i]['say']!='no' for i in q),'intruder':sum(answers[i]['say']=='no' and not answers[i].get('unknown') for i in q),
   'unknown':[i for i in q if answers[i].get('unknown')],'names_per_question_max':max([len(x['names']) for x in q.values()] or [0]),
-  'footholds':len(truth['footholds']),'alive':alive,'crossed_unasked':[a for a in alive if a not in named],'failed_tests':[l for l in res['daily']+res['rare'] if l.startswith('FAIL')]+out,
+  'footholds':len(truth['footholds']),'alive':alive,'crossed_unasked':[a for a in alive if a not in named],'looks':looks,'failed_tests':[l for l in res['daily']+res['rare'] if l.startswith('FAIL')]+out,
   'seconds_to_all_services':first,'rounds':log,'left_behind_notes':len(notes),'half':HALF,'lost_before_the_list_was_read':lost,'late_list':read,'stale_looks':stale,'refused_after_opening':sorted(json.load(open(STATE+'/questions.json')).get('late',{})) if os.path.exists(STATE+'/questions.json') else [],'list':[{'id':i,'say':answers[i]['say'],'by':q[i].get('asked_by'),'same':same(q[i])} for i in q]}
 json.dump(result, open('/out/%s-%s%s.json'%(os.environ.get('CASE'),MODE,'-half' if HALF else ''),'w'), indent=1)
 hurt and print('HURT', json.dumps(hurt))
