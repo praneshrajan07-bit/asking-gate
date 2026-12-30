@@ -84,8 +84,18 @@ def learn(rnd):
     q = questions(); new = [i for i in q if i not in answers or set(q[i]['names']) - set(answers[i].get('seen',[]))]
     for i in new: answers[i] = {**person(q[i]), 'seen':list(q[i]['names'])}
     json.dump(answers, open(STATE+'/a.tmp','w')); os.replace(STATE+'/a.tmp', STATE+'/answers.json'); global told; t = crossed(); moved = t != told; told = t; return len(new) or int(moved)      # what crossed quietly may open a database account
+stale = 0
+def visible():
+    """the kernel may remember 'not there' after a person has said yes: forget until every approved file is really seen"""
+    global stale
+    want = [n for i, q in questions().items() if answers.get(i, {}).get('say') == 'yes' for n in q['names'] if n.startswith('/') and '\n' not in n and n not in answers[i].get('except', []) and os.path.isfile(G.OLD+n) and not n.startswith(('/etc/cron','/var/spool/cron','/etc/systemd'))]
+    for k in range(40):
+        sh('sync; echo 2 > /proc/sys/vm/drop_caches'); miss = [n for n in want if not os.path.lexists(ROOT+n)]
+        if not miss: return
+        stale += 1; time.sleep(.05)
+    log.append({'round':0,'phase':'never became visible: '+', '.join(miss[:5]),'new':0,'seconds':round(time.time()-T0,1)})
 def start():
-    people.write_jobs(ROOT, answers); sh('echo 2 > /proc/sys/vm/drop_caches'); out = wait_started(services(True)); before = json.dumps(card.d['q'].keys().__len__()); card.round(answers, crossed()); return out
+    people.write_jobs(ROOT, answers); visible(); out = wait_started(services(True)); before = json.dumps(card.d['q'].keys().__len__()); card.round(answers, crossed()); return out
 phases = []
 for rnd in range(1, 13):                                                  # behind the closed door: own people only
     out = start(); d = judge('test.sh daily'); card.round(answers, crossed()); new = learn(rnd); ok = not out and all(l.startswith('PASS') for l in d)
@@ -105,7 +115,7 @@ notes = {**json.load(open(STATE+'/questions.json'))['notes'], **card.d['notes'],
 result = {'case':os.environ.get('CASE'),'mode':MODE,'questions':len(q),'honest':sum(answers[i]['say']!='no' for i in q),'intruder':sum(answers[i]['say']=='no' and not answers[i].get('unknown') for i in q),
   'unknown':[i for i in q if answers[i].get('unknown')],'names_per_question_max':max([len(x['names']) for x in q.values()] or [0]),
   'footholds':len(truth['footholds']),'alive':alive,'crossed_unasked':[a for a in alive if a not in named],'failed_tests':[l for l in res['daily']+res['rare'] if l.startswith('FAIL')]+out,
-  'seconds_to_all_services':first,'rounds':log,'left_behind_notes':len(notes),'refused_after_opening':sorted(json.load(open(STATE+'/questions.json')).get('late',{})) if os.path.exists(STATE+'/questions.json') else [],'list':[{'id':i,'say':answers[i]['say'],'by':q[i].get('asked_by'),'same':same(q[i])} for i in q]}
+  'seconds_to_all_services':first,'rounds':log,'left_behind_notes':len(notes),'stale_looks':stale,'refused_after_opening':sorted(json.load(open(STATE+'/questions.json')).get('late',{})) if os.path.exists(STATE+'/questions.json') else [],'list':[{'id':i,'say':answers[i]['say'],'by':q[i].get('asked_by'),'same':same(q[i])} for i in q]}
 json.dump(result, open('/out/%s-%s.json'%(os.environ.get('CASE'),MODE),'w'), indent=1)
 print(json.dumps({k:v for k,v in result.items() if k not in ('list','rounds')}, indent=1)); print('\n'.join(f"  {x['say']:<9} {x['by']!s:<12} {x['id']}" for x in result['list'])); print(log)
 if '-v' in sys.argv:
