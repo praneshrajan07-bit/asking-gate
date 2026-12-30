@@ -37,12 +37,12 @@ def pypi(name, v):
     b = fetch(f'https://pypi.org/pypi/{name}/{v}/json')
     if not b: return None
     out = {}
-    for u in json.loads(b)['urls']:
+    for u in sorted(json.loads(b)['urls'], key=lambda u: not u['filename'].endswith('.whl')):
         fn = u['filename']
         if fn.endswith('.whl') and ('none-any' in fn or 'x86_64' in fn) and ('py3' in fn or 'cp311' in fn or 'abi3' in fn) and 'musl' not in fn: got = _zip(u['url'], 0)
         elif fn.endswith('.tar.gz'): got = _tar(u['url'], 1); got = {re.sub(r'^src/','',k):x for k,x in (got or {}).items()}
         else: continue
-        for k,x in (got or {}).items(): out.setdefault(k, set()).add(hashlib.sha256(x).hexdigest())
+        for k,x in (got or {}).items(): out.setdefault(k, {}).setdefault(hashlib.sha256(x).hexdigest(), x)
     return out
 @functools.lru_cache(2048)
 def npm(name, v):
@@ -61,7 +61,7 @@ class Makers:
         want = manifest.get(rel)
         if want is None: return ('foreign',)
         have = s.read(p)
-        if isinstance(want, set): return ('same',) if hashlib.sha256(have).hexdigest() in want else ('altered', None)
+        if isinstance(want, dict): return ('same',) if hashlib.sha256(have).hexdigest() in want else ('altered', next(iter(want.values())))
         return ('same',) if have == want else ('altered', want)
     def wp_root(s, p):
         d = os.path.dirname(p)

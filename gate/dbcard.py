@@ -41,8 +41,38 @@ class Card:
                 sql(f"REVOKE ALL PRIVILEGES, GRANT OPTION FROM {who};"+''.join(f"GRANT SELECT,INSERT,UPDATE,DELETE,CREATE,ALTER,DROP,INDEX,REFERENCES,LOCK TABLES,CREATE TEMPORARY TABLES ON `{d}`.* TO {who};" for d in dbs))
                 s.d['notes'][f'db account {u}@{h} power'] = 'rights over the whole server taken away'
         sql("ALTER USER 'root'@'localhost' IDENTIFIED VIA unix_socket")
-        for d in dbs: s.wordpress(d, answers)
+        for d in dbs:
+            s.wordpress(d, answers); wp = {r[0] for r in sql(f"SELECT LEFT(table_name,LENGTH(table_name)-8) FROM information_schema.tables WHERE table_schema='{esc(d)}' AND table_name LIKE '%usermeta'")}
+            s.rows(d, answers, lambda q: sql(q, d), lambda: [r for r in sql(f"SELECT table_name,column_name,data_type FROM information_schema.columns WHERE table_schema='{esc(d)}' ORDER BY ordinal_position") if not any(r[0].startswith(p) for p in wp if p)], lambda x: '`'+x.replace('`','')+'`', '')
         s.save()
+    NAME = re.compile(r'^(user_?)?(login|name|username|user|email|mail|account)$', re.I)
+    CHARGE = re.compile(r'^(is_?)?(admin|administrator|superuser|staff|root|owner)$|^(role|roles|user_?type|level|user_?level|group|user_?group|rights|permission|permissions|privileges?)$', re.I)
+    RUNS = re.compile(r'(^|_)(command|cmd|script|shell|exec|hook|handler|callback|code|eval|expression|formula|template|plugin|module|snippet)s?$', re.I)
+    HIGH = re.compile(r'^(t|true|1|y|yes)$|admin|root|super|owner|sysop|bureaucrat|full|^\*$', re.I)
+    def rows(s, d, answers, sql, columns, idn, _):
+        '''Any program's own tables: rows that put somebody in charge, or hold something that is run. Each such row is one question.'''
+        if d in s.d.setdefault('seen', {}): held = s.d['seen'][d]
+        else:
+            held = s.d['seen'][d] = {}; tables = {}
+            for t, c, ty in columns(): tables.setdefault(t, []).append(c)
+            for t, cs in tables.items():
+                if t.split('.')[-1].endswith(('usermeta','_options')): continue
+                key = next((c for c in cs if c.lower() in ('id','uid','user_id','pk')), cs[0]); who = next((c for c in cs if s.NAME.match(c)), None); T = '.'.join(idn(x) for x in t.split('.'))
+                for c in cs:
+                    if who and s.CHARGE.match(c): kind = 'admin'
+                    elif s.RUNS.search(c): kind = 'runs'
+                    else: continue
+                    for r in sql(f"SELECT {idn(key)}, {idn(who or key)}, {idn(c)} FROM {T} WHERE {idn(c)} IS NOT NULL LIMIT 200"):
+                        if len(r) < 3 or not r[2] or (kind == 'admin' and not s.HIGH.search(r[2])): continue
+                        k = f'admin:{r[1]}' if kind == 'admin' else f'row:{d}.{t}.{c}:{r[0]}'; held[k] = [T, key, r[0], c, r[2], kind]
+                        s.ask(k, 'account' if kind=='admin' else 'row', f'{r[1]} is in charge in {d}.{t} ({c}={r[2][:40]})' if kind=='admin' else f'{d}.{t}.{c} holds: {r[2][:200]}', [k, r[1] if kind=='admin' else r[2][:400]])
+        for k, (T, key, i, c, v, kind) in held.items():                          # nothing of it works until a person has said yes
+            say = answers.get(k,{}).get('say'); I = "'"+i.replace("'","''")+"'"; V = "'"+v.replace("'","''")+"'"; was = s.d.setdefault('now', {}).get(d+k)
+            if say == 'yes' and was != 'yes':
+                if was: sql(f"UPDATE {T} SET {idn(c)}={V} WHERE {idn(key)}={I}")
+                s.d['now'][d+k] = 'yes'
+            elif say != 'yes' and was != 'held':
+                sql(f"UPDATE {T} SET {idn(c)}={('false' if v in ('t','f','true','false') else '0' if v=='1' else chr(39)*2)} WHERE {idn(key)}={I}"); s.d['now'][d+k] = 'held'
     def wordpress(s, d, answers):
         for (t,) in sql(f"SELECT table_name FROM information_schema.tables WHERE table_schema='{esc(d)}' AND table_name LIKE '%usermeta'"):
             users = t[:-4]+'s'

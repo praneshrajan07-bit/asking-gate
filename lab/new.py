@@ -5,7 +5,7 @@ sys.path.insert(0,'/gate')
 MODE = sys.argv[1] if len(sys.argv) > 1 else 'gate'; STATE='/work/state'; ROOT='/work/new'; T0 = time.time()
 sh = lambda c, **k: subprocess.run(['bash','-c',c], capture_output=True, text=True, **k)
 for d in ('state','up','wk','new','gate'): os.makedirs('/work/'+d, exist_ok=True)
-import people, dbcard, gate as G
+import people, dbcard, pgcard, gate as G
 people.accounts(); truth = json.load(open('/case/truth.json')); answers = {}; log = []
 if MODE == 'walk':                                                    # the idea taken out: same rules, but the whole disk is judged at once
     j = G.Judge(); 
@@ -21,7 +21,12 @@ for _ in range(200):
 else: print(open('/work/gate.log').read()); sys.exit(8)
 r = sh(f'mount -t overlay overlay -o lowerdir=/work/gate:/fresh,upperdir=/work/up,workdir=/work/wk {ROOT} && . /lab/machine.sh && dress', env={**os.environ,'ROOT':ROOT}); 
 if r.returncode: print(r.stderr); sys.exit(9)
-card = dbcard.Card(); jobs = {}
+class Cards:
+    def __init__(s): s.c = [dbcard.Card(), pgcard.PgCard()]
+    def round(s, a, t): [c.round(a, t) for c in s.c]
+    @property
+    def d(s): return {'q':{**s.c[0].d['q'],**s.c[1].d['q']}, 'notes':{**s.c[0].d['notes'],**s.c[1].d['notes']}}
+card = Cards(); jobs = {}
 for x in people.jobs(): jobs[x['id']] = {'id':x['id'],'kind':'job','title':f"job in {x['file']}",'names':x['names'],'detail':x['line'],'asked_by':'start'}
 def questions():
     q = dict(jobs)
@@ -46,6 +51,8 @@ def person(q):
     return {'say':'no','unsolved':True}
 def crossed():
     t = ''
+    if os.path.exists(STATE+'/questions.json'):
+        for n in json.load(open(STATE+'/questions.json')).get('quiet',[]): t += open(G.OLD+n, errors='replace').read()+'\n'
     for i, q in questions().items():
         a = answers.get(i)
         if a and a['say'] != 'no':
@@ -66,11 +73,13 @@ def wait_started(p):
 def judge(what): 
     r = sh('. /lab/machine.sh; bash /case/'+what, env=env, timeout=600); return [l for l in r.stdout.splitlines() if l.split(' ')[0] in ('PASS','FAIL','ALIVE','DEAD')]
 first = None; HALF = '-half' in sys.argv                                  # -half: the firm's people try only half of what they use before opening
+told = ''
 def learn(rnd):
     q = questions(); new = [i for i in q if i not in answers or set(q[i]['names']) - set(answers[i].get('seen',[]))]
     for i in new: answers[i] = {**person(q[i]), 'seen':list(q[i]['names'])}
-    json.dump(answers, open(STATE+'/a.tmp','w')); os.replace(STATE+'/a.tmp', STATE+'/answers.json'); return len(new)
-def start(): people.write_jobs(ROOT, answers); sh('echo 2 > /proc/sys/vm/drop_caches'); out = wait_started(services(True)); card.round(answers, crossed()); return out
+    json.dump(answers, open(STATE+'/a.tmp','w')); os.replace(STATE+'/a.tmp', STATE+'/answers.json'); global told; t = crossed(); moved = t != told; told = t; return len(new) or int(moved)      # what crossed quietly may open a database account
+def start():
+    people.write_jobs(ROOT, answers); sh('echo 2 > /proc/sys/vm/drop_caches'); out = wait_started(services(True)); before = json.dumps(card.d['q'].keys().__len__()); card.round(answers, crossed()); return out
 phases = []
 for rnd in range(1, 13):                                                  # behind the closed door: own people only
     out = start(); d = judge('test.sh daily'); card.round(answers, crossed()); new = learn(rnd); ok = not out and all(l.startswith('PASS') for l in d)
@@ -86,12 +95,15 @@ for rnd in range(rnd+1, rnd+9):
     if not new: break
 q = questions()
 alive = [l[6:] for l in res['probe'] if l.startswith('ALIVE')]; named = {f['id'] for f in truth['footholds'] for x in q.values() if hit(f['names'], x)}
-notes = {**json.load(open(STATE+'/questions.json'))['notes'], **card.d['notes']} if os.path.exists(STATE+'/questions.json') else card.d['notes']
+notes = {**json.load(open(STATE+'/questions.json'))['notes'], **card.d['notes'], **{x:'job without its files' for x in json.load(open(STATE+'/dead-jobs.json'))}} if os.path.exists(STATE+'/questions.json') else card.d['notes']
 result = {'case':os.environ.get('CASE'),'mode':MODE,'questions':len(q),'honest':sum(answers[i]['say']!='no' for i in q),'intruder':sum(answers[i]['say']=='no' and not answers[i].get('unknown') for i in q),
   'unknown':[i for i in q if answers[i].get('unknown')],'names_per_question_max':max([len(x['names']) for x in q.values()] or [0]),
   'footholds':len(truth['footholds']),'alive':alive,'crossed_unasked':[a for a in alive if a not in named],'failed_tests':[l for l in res['daily']+res['rare'] if l.startswith('FAIL')]+out,
   'seconds_to_all_services':first,'rounds':log,'left_behind_notes':len(notes),'refused_after_opening':sorted(json.load(open(STATE+'/questions.json')).get('late',{})) if os.path.exists(STATE+'/questions.json') else [],'list':[{'id':i,'say':answers[i]['say'],'by':q[i].get('asked_by')} for i in q]}
 json.dump(result, open('/out/%s-%s.json'%(os.environ.get('CASE'),MODE),'w'), indent=1)
 print(json.dumps({k:v for k,v in result.items() if k not in ('list','rounds')}, indent=1)); print('\n'.join(f"  {x['say']:<9} {x['by']!s:<12} {x['id']}" for x in result['list'])); print(log)
-if '-v' in sys.argv: print(open('/work/gate.log').read()[-1500:]); print(json.dumps(notes,indent=1)[:2500]); print(out)
+if '-v' in sys.argv:
+    for f in sorted(os.listdir('/work')):
+        if f.startswith('svc-'): print('##',f); print(open('/work/'+f,errors='replace').read()[-1800:])
+    print(open('/work/gate.log').read()[-1500:]); print(json.dumps(notes,indent=1)[:2500]); print(out)
 sys.stdout.flush(); os._exit(0)

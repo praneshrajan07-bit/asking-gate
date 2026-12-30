@@ -71,9 +71,12 @@ def jobs():
         for n in sorted(os.listdir(f'{OLD}/etc/cron.{d}')) if os.path.isdir(f'{OLD}/etc/cron.{d}') else []:
             f = f'/etc/cron.{d}/{n}'
             if n != '.placeholder' and (not os.path.exists(FRESH+f) or open(FRESH+f,'rb').read() != open(OLD+f,'rb').read()): add(f, '(whole script)')
+    named = [x['run'] for x in json.load(open('/case/operator.json'))['services']]          # what the firm's own person already named
     for d, _, fs in os.walk(OLD+'/etc/systemd/system'):
         for n in sorted(fs):
             f = os.path.join(d, n)[len(OLD):]
+            starts = [l.split('=',1)[1].strip() for l in lines(OLD+f) if re.match(r'\s*(Exec\w+|On\w+|Environment\w*)\s*=', l)]
+            if starts and all(x in named for x in starts): continue
             if not os.path.islink(OLD+f) and not os.path.lexists(FRESH+f): add(f, ' '.join(l for l in lines(OLD+f) if re.match(r'\s*(Exec|On|User)', l)) or '(unit)')
     json.dump(dead, open(STATE+'/dead-jobs.json','w')); return out
 def write_jobs(root, answers):

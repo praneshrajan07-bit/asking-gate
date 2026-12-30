@@ -7,7 +7,7 @@ import kinds, makers
 
 COPIES = [c for c in ('year','month') if os.path.isdir('/old/'+c)]          # older copies, oldest first
 OLD, FRESH, STATE = '/old/yesterday', '/fresh', '/work/state'
-FRESH_ONLY = re.compile(r'^/(proc|sys|dev|run|boot|tmp|var/tmp|var/run|var/lib/(dpkg|apt|systemd|pam)|var/cache|var/lock|usr/share/(mime|info)|etc/(alternatives|ssl/certs|ld\.so))(/|$)|/__pycache__(/|$)|\.py[co]$')
+FRESH_ONLY = re.compile(r'^/(proc|sys|dev|run|boot|tmp|var/tmp|var/run|var/lib/(dpkg|apt|systemd|pam)|var/cache|var/lock|usr/share/(mime|info)|etc/(alternatives|ld\.so))(/|$)|/__pycache__(/|$)|\.py[co]$')
 UNIT = [re.compile(r'^(.*/wp-content/(?:plugins|themes)/[^/]+)/.'), re.compile(r'^(/(?:opt|srv|usr/local/(?:lib|share)|home/[^/]+|root)/[^/]+)/.')]
 
 def sha(f):
@@ -30,7 +30,7 @@ def package_files(root):
 class Judge:
     def __init__(s, wait=True):
         s.own, s.conf = package_files(FRESH); s.makers = makers.Makers(OLD); s.wait = wait
-        s.q, s.memo, s.notes, s.answers, s.stamp, s.lock = {}, {}, {}, {}, 0, threading.RLock(); s.outside = False; s.late = {}
+        s.q, s.memo, s.notes, s.answers, s.stamp, s.lock = {}, {}, {}, {}, 0, threading.RLock(); s.outside = False; s.late = {}; s.quiet = {}; s.left = set()
         os.makedirs(STATE, exist_ok=True); s.originals = '/work/originals'; s.oldmaps = {}
     # ---- questions -----------------------------------------------------------------------------------------------
     def reload(s):
@@ -49,7 +49,7 @@ class Judge:
         else: return s.answers.get(key)
         s.save(); return s.answers.get(key)
     def save(s):
-        t = STATE+'/q.tmp'; json.dump({'questions':list(s.q.values()),'notes':s.notes,'late':s.late}, open(t,'w'), indent=1); os.replace(t, STATE+'/questions.json')
+        t = STATE+'/q.tmp'; json.dump({'questions':list(s.q.values()),'notes':s.notes,'late':s.late,'quiet':list(s.quiet)}, open(t,'w'), indent=1); os.replace(t, STATE+'/questions.json')
     def note(s, p, why):
         if p not in s.notes: s.notes[p] = why; s.save()
     # ---- history -------------------------------------------------------------------------------------------------
@@ -82,7 +82,8 @@ class Judge:
         if stat.S_ISDIR(st.st_mode): return None if kinds.SELF_START.match(p+'/') and not fresh and '/.ssh' in p else real
         if p in s.own and p not in s.conf and fresh: return None                      # the maker's own file, taken fresh
         if fresh and re.match(r'^/(usr|bin|sbin|lib|lib64)/', p) and not p.startswith('/usr/local/'): return None
-        if stat.S_ISLNK(st.st_mode): return None if fresh or kinds.SELF_START.match(p) else real
+        if fresh and p.startswith('/etc/ssl/'): return None                             # pairs the maker generated stay together
+        if stat.S_ISLNK(st.st_mode): return None if fresh or p.startswith('/etc/ssl/certs/') or kinds.SELF_START.match(p) else real
         if not stat.S_ISREG(st.st_mode): return None
         if fresh and sha(real) == sha(FRESH+p): return None
         k = kinds.kind(p, real)
@@ -91,7 +92,9 @@ class Judge:
         if k == 'data': return real
         if k == 'setting':
             lines = kinds.power_lines(p, open(real,errors='replace').read(), open(FRESH+p,errors='replace').read() if fresh else None)
-            if lines == [] : return real
+            if lines == []:
+                if not fresh: s.quiet[p] = 1; s.save()
+                return real
             u = s.unit(p)
             if u: return s.piece(u, p, who)
             return s.single('setting', p, who, lines)
@@ -105,7 +108,7 @@ class Judge:
         u = s.unit(p)
         return s.piece(u, p, who) if u else s.single('code', p, who, None)
     def power(s, p, real): 
-        s.note(p, 'starts itself or grants power; left behind'); return None
+        s.left.add(p); s.note(p, 'starts itself or grants power; left behind'); return None
     def older(s, p, a, real):
         """turn an answer into a file"""
         if a is None or a.get('say') == 'no' or p in a.get('except', []): return None
@@ -163,7 +166,7 @@ def serve(j, mount):
             out = ['.','..']
             for n in os.listdir(OLD+p):
                 q = (p if p != '/' else '')+'/'+n
-                if FRESH_ONLY.search(q) or q in j.notes or j.memo.get(q,1) is None: continue
+                if FRESH_ONLY.search(q) or q in j.left or j.memo.get(q,1) is None: continue
                 out.append(n)
             return out
         def open(s, p, fl):
@@ -176,4 +179,7 @@ def serve(j, mount):
         def statfs(s, p): v = os.statvfs(OLD); return {k:getattr(v,k) for k in ('f_bsize','f_frsize','f_blocks','f_bfree','f_bavail','f_files','f_ffree','f_namemax')}
     fuse.FUSE(Gate(), mount, foreground=True, ro=True, allow_other=True, use_ino=False, attr_timeout=600, entry_timeout=600, negative_timeout=0, kernel_cache=True, nothreads=False)
 
-if __name__ == '__main__': serve(Judge(), sys.argv[1])
+if __name__ == '__main__':
+    j = Judge()
+    if os.path.exists(STATE+'/walk.json'): j.q = {x['id']:x for x in json.load(open(STATE+'/walk.json'))['questions']}
+    serve(j, sys.argv[1])

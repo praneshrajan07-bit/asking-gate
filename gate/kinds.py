@@ -9,7 +9,7 @@ SETTING_NAME = {'.htaccess','.user.ini','.env','.npmrc','.my.cnf','.pgpass','.ne
 SELF_START = re.compile(r'^/(etc/(cron|anacrontab|at\.|systemd/|init\.d/|rc[.\dS]|profile|bash|zsh|environment|ld\.so|pam\.d/|security/|sudoers|update-motd|apt/|udev/|logrotate|'
                         r'X11/|xdg/|NetworkManager/|network/if|dhcp/|modules|modprobe|inittab|skel/|ssh/)|var/spool/(cron|at)|usr/(local/)?lib/systemd/|lib/systemd/|'
                         r'(root|home/[^/]+)/\.(bash|profile|zsh|config/(systemd|autostart)|ssh/))')
-IDENTITY = {'/etc/passwd','/etc/shadow','/etc/group','/etc/gshadow','/etc/subuid','/etc/subgid','/etc/hosts','/etc/resolv.conf','/etc/hostname','/etc/mtab','/etc/machine-id'}
+IDENTITY = {'/etc/passwd','/etc/shadow','/etc/group','/etc/gshadow','/etc/subuid','/etc/subgid','/etc/passwd-','/etc/shadow-','/etc/group-','/etc/gshadow-','/etc/subuid-','/etc/subgid-','/etc/.pwd.lock','/etc/hosts','/etc/resolv.conf','/etc/hostname','/etc/mtab','/etc/machine-id'}
 
 # One card per maker's program: the words that can neither start anything nor put anybody in charge.
 # Everything that is not on the card is asked. (A list of dangerous words was tried first and let a site file through.)
@@ -23,6 +23,11 @@ HARMLESS = [
  (re.compile(r'/redis/'), re.compile(r'^(port|timeout|tcp-\w+|databases|save|maxmemory\S*|loglevel|rdb\w*|stop-writes\S*|dbfilename|append\w*|no-append\S*|auto-aof\S*|hash-\S+|list-\S+|set-\S+|zset-\S+|slowlog\S*|latency\S*|hz|lfu-\S+|lazyfree\S*|activerehashing|daemonize|supervised|pidfile|logfile|always-show-logo)\b', re.I), None),
 ]
 
+# For a program without a card: names and passwords for something on this same machine, plain numbers, yes and no. No path, no command, no foreign address.
+_v = r'(?![^\n]*(\$\(|`|[;|&<>]|/|\\.(py|sh|php|so|js)\\b))'
+PLAIN = re.compile(r'^\[[\w .:-]{1,40}\]$|^(export\s+)?\w*(pass(word|wd)?|secret|token|user(name)?|db(_?name)?|database|dsn|port|timeout|lang(uage)?|locale|time_?zone|debug|log_?level|currency|title|size|limit|count|days)\s*[=:]\s*(?=[^\n]*$)' + _v
+                   + r'(?!(?:[^\n]*\bhost(addr)?=(?!localhost|127\.0\.0\.1|::1)))[^\n]{0,200}$|^(export\s+)?\w*host\s*[=:]\s*["\']?(localhost|127\.0\.0\.1|::1)["\']?$|^[\w.-]+\s*[=:]\s*["\']?(\d{1,9}|true|false|yes|no|on|off)["\']?$', re.I)
+
 def head(path, n=4096):
     try:
         with open(path,'rb') as f: return f.read(n)
@@ -35,6 +40,8 @@ def kind(p, real):
     h = head(real)
     if h[:4]==b'\x7fELF' or h[:2]==b'#!' or h[:2]==b'MZ' or b'<?php' in h or b'<?=' in h: return 'code'
     if ext in CODE_EXT: return 'code'
+    if h.lstrip().startswith(b'-----BEGIN ') and ext not in ('.conf','.ini'): return 'data'                  # a certificate or key starts nothing
+    if ext in ('.txt','.md','.csv','.html','.htm','.css','.png','.jpg','.gif','.svg','.pdf','.log') : return 'data'
     if base in SETTING_NAME or ext in SETTING_EXT or p.startswith('/etc/'): return 'setting'
     return 'data'
 
@@ -46,4 +53,5 @@ def power_lines(p, text, maker_text=None):
         L = [l for l in L if l and not l.startswith(('#',';','//'))]
         if card and card[2]: L = [x.strip() for x in re.split(card[2], '\n'.join(L)) if x.strip()]
         return [re.sub(r'\s+', ' ', x) for x in L]
+    if not card and re.search(r'\.(env|ini|cfg|conf|properties)$|/\.env$|/\.my\.cnf$|/\.pgpass$', p): card = (None, PLAIN, None)
     known = set(parts(maker_text or '')); return [x for x in parts(text) if x not in known and not (card and card[1].match(x))]

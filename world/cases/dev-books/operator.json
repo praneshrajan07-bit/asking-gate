@@ -1,0 +1,2 @@
+{"services":[{"name":"db","run":"/usr/lib/postgresql/15/bin/postgres -D /var/lib/postgresql/15/main -c config_file=/etc/postgresql/15/main/postgresql.conf","user":"postgres","port":5432},
+ {"name":"books","run":"/opt/books/start.sh","user":"books","port":8000},{"name":"web","run":"nginx -g 'daemon off;'","user":"root","port":80}]}

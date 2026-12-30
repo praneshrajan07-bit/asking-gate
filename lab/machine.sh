@@ -5,7 +5,7 @@ dress() {  # the parts of a running system that are never on a disk
   mount -t proc proc "$ROOT/proc"; mount --rbind /dev "$ROOT/dev"; mount -t sysfs sys "$ROOT/sys" 2>/dev/null
   mount -t tmpfs -o mode=755 run "$ROOT/run"; mkdir -p "$ROOT/run/lock"; chmod 1777 "$ROOT/run/lock"
   mount -t tmpfs -o mode=1777 shm "$ROOT/dev/shm" 2>/dev/null
-  cp /etc/hosts "$ROOT/run/.hosts" && mount --bind "$ROOT/run/.hosts" "$ROOT/etc/hosts" 2>/dev/null; true
+  [ -e "$ROOT/etc/hosts" ] || : > "$ROOT/etc/hosts"; cp /etc/hosts "$ROOT/run/.hosts" && mount --bind "$ROOT/run/.hosts" "$ROOT/etc/hosts" 2>/dev/null; true
 }
 start_services() {  # $1 operator.json
   local n i name run user port rd
