@@ -38,9 +38,18 @@ def ask(key, title, name, detail=''):
     q = Q.setdefault(key, {'id':key,'title':title,'names':[],'detail':detail})
     if name not in q['names']: q['names'].append(name)
     return A.get(key)
+def spelled(rel):
+    """Windows does not mind capitals; a question must name the file as it stands on the old disk, and only once"""
+    d, out = OLD, []
+    for part in rel.split('\\'):
+        hit = next((n for n in os.listdir(d) if n.lower() == part.lower()), None) if os.path.isdir(d) else None
+        if hit is None: return None
+        out.append(hit); d += '\\'+hit
+    return '\\'.join(out)
 def decide(rel, image=''):
+    rel = spelled(rel)
+    if rel is None: return None
     real = OLD+'\\'+rel; low = rel.lower()
-    if not os.path.exists(real): return None
     if os.path.isdir(real): return real
     if low.startswith('php\\') and low[4:] in MAKER: return None                                  # the maker's own file, already fresh
     p = '/'+rel.replace('\\','/'); k = kinds.kind(p, real)
