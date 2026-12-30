@@ -1,0 +1,18 @@
+name: one windows program
+on:
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  gate:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: |
+          Enable-WindowsOptionalFeature -Online -FeatureName Client-ProjFS -NoRestart | Out-Null
+          (Get-CimInstance Win32_OperatingSystem).Caption
+          python windows/one_program.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: windows-result, path: windows-result.json }
