@@ -1,0 +1,7 @@
+#!/bin/bash
+# usage: lab/people.sh <folder>     builds the three pages for the test with real people, from the newest results in out/
+cd "$(dirname "$0")/.."; o="$1"; mkdir -p "$o"; export PYTHONIOENCODING=utf8
+p() { python lab/sheet.py "$o/$1.html" "$2" "$3" "out/$4-gate.json" "out/$4-gate-need-older.json"; }
+p tea-house-shop "The tea-house shop" "a small web shop for a tea house, with your own theme (tea-house) and a table-booking plugin made for you. A count of the month runs on the first day of each month. The small program for it is called shop. Anna is the administrator. Years ago a helper adjusted the settings of the web server, PHP and the database. You remember nobody setting up anything new in the last month." dev-shop
+p town-desk "The town desk" "a small desk program for the town, in the folder /var/www/desk, with its settings in /etc/desk. Numbers of the month are made on the first day of each month (desk-numbers). Rana is the chief. Its web server and PHP have a few settings of the town. You remember nobody setting up anything new in the last month." dev-desk
+p family-hotel "The family hotel" "the website of a family hotel, with your own design and your own code for rooms and prices (meltemi), pages for the reception, and a report on the stay tax (foros) that is made each month. Nikos looks after it; the administrator is nikos_admin. The database does a few things by itself, but you no longer know which. Last week you had the season prices changed." hotel-meltemi

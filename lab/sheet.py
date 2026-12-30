@@ -1,11 +1,12 @@
 """Makes the page for a test with real people: the questions of one recovery, one by one, with a clock.
 usage: python lab/sheet.py <out.html> <name> <what the owner remembers> <result.json without rehearsal> <result.json with rehearsal>
 Form 1 = everything is asked. Form 2 = only what is needed, with the reason. Nothing leaves the page; the person reads the result aloud or copies it."""
-import base64, json, random, sys
+import base64, json, os, random, sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'gate')); sys.dont_write_bytecode = True; import say
 out, name, story, a, b = sys.argv[1:6]
 def cards(f):
-    r = json.load(open(f, encoding='utf8')); L = [{'w':x['words'],'k':'yes' if x['say'] == 'yes' else 'no' if x['say'] == 'no' else 'old','o':x['since'] == 'yesterday' and x['kind'] in ('change','setting','altered','code','power') and any(w.startswith('What changed') for w in x['words'])} for x in r['list']]
-    random.Random(7).shuffle(L); return L
+    r = json.load(open(f, encoding='utf8')); L = [{'n':say.first(x['since']),'w':x['words'],'k':'yes' if x['say'] == 'yes' else 'no' if x['say'] == 'no' else 'old','o':x['since'] == 'yesterday' and x['kind'] in ('change','setting','altered','code','power') and any(w.startswith('What changed') for w in x['words'])} for x in r['list']]
+    random.Random(7).shuffle(L); return sorted(L, key=lambda c: c.pop('n'))
 data = base64.b64encode(json.dumps({'1':cards(a),'2':cards(b)}).encode()).decode()
 open(out, 'w', encoding='utf8', newline='\n').write('''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'''+name+'''</title>
 <style>:root{color-scheme:light dark}body{font:17px/1.55 system-ui,sans-serif;max-width:680px;margin:0 auto;padding:28px 18px 60px}h1{font-size:23px;margin:0 0 12px}.c{border:1px solid #8886;border-radius:12px;padding:18px 20px;margin:18px 0;min-height:190px;overflow-wrap:anywhere}.c p{margin:0 0 10px}.c p:first-child{font-size:19px;font-weight:600}.r{display:flex;gap:10px;flex-wrap:wrap}

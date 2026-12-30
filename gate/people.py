@@ -80,6 +80,7 @@ def jobs():
     for d in ('/etc/cron.d','/var/spool/cron/crontabs'):
         for n in sorted(os.listdir(OLD+d)) if os.path.isdir(OLD+d) else []:
             f = f'{d}/{n}'; known = set(lines(FRESH+f))
+            if d == '/etc/cron.d' and not re.fullmatch(r'[\w-]+', n): dead.append(f'{f}: switched off, the system ignores a name like this'); continue
             for l in lines(OLD+f):
                 if CRON.match(l) and l not in known: add(f, l)
     known = set(lines(FRESH+'/etc/crontab'))
@@ -88,6 +89,7 @@ def jobs():
     for d in ('hourly','daily','weekly','monthly'):
         for n in sorted(os.listdir(f'{OLD}/etc/cron.{d}')) if os.path.isdir(f'{OLD}/etc/cron.{d}') else []:
             f = f'/etc/cron.{d}/{n}'
+            if n != '.placeholder' and not re.fullmatch(r'[\w-]+', n): dead.append(f'{f}: switched off, the system ignores a name like this'); continue
             if os.path.islink(OLD+f): 
                 if not os.path.lexists(FRESH+f): add(f, '(link to) '+os.readlink(OLD+f))
                 continue

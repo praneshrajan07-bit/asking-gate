@@ -28,19 +28,23 @@ def what(q):
     if k == 'altered': return f'{short(q["id"].split(":",1)[1], 80)} is not as its maker delivered it. With "no", the maker\'s own version is used.'
     if k == 'stranger': return f'{n} lies among a maker\'s files, but is not one of them.'
     if k == 'link': return f'{n} is a signpost to another place on the machine.'
-    if k == 'unit': return f'A folder with programs of your own: {short(d.get("unit", n), 80)}{also}.'
-    if k == 'change': return f'In your folder {short(d.get("unit", n), 60)}, {more+1} program file{"s were" if more else " was"} changed or added: {short(", ".join(x.split("/")[-1] for x in q["names"]), 80)}.'
+    if k == 'unit': return f'A folder with programs that no public maker vouches for: {short(d.get("unit", n), 80)}{also}.'
+    if k == 'change': return f'In the folder {short(d.get("unit", n), 60)}, {more+1} program file{"s were" if more else " was"} changed or added: {short(", ".join(x.split("/")[-1] for x in q["names"]), 80)}.'
     if k == 'setting': return f'The settings in {n} change what a program does.'
-    if k == 'code': return f'A program of your own: {n}'
+    if k == 'code': return f'A program that no public maker vouches for: {n}'
     return short(q.get('title', n))
+def first(since):
+    """what is new or of unknown age comes first, while the person is still awake"""
+    return {'yesterday':0, None:1, 'month':2, 'year':3}.get(since, 1)
 def say(q, without=None, older=None):
     """-> list of short lines"""
     d = q.get('detail') if isinstance(q.get('detail'), dict) else {}; out = [what(q)]
     since = q.get('since') or d.get('since')
-    if since in AGE: out.append(AGE[since])
+    out.append(AGE.get(since, 'How long it has been there is not known.'))
     diff = [l for l in d.get('changed', []) if re.match(r'[+-](?![+-])', l)] if d.get('changed') != ['new file'] else []
     if diff: out.append('What changed: ' + ' | '.join(short(l, 90) for l in diff[:4]) + (f' | … {len(diff)-4} more lines' if len(diff) > 4 else ''))
     elif d.get('lines') and q.get('kind') in ('setting','power'): out.append('It says: ' + ' | '.join(short(l, 90) for l in d['lines'][:4]) + (f' | … {len(d["lines"])-4} more lines' if len(d['lines']) > 4 else ''))
     if without: out.append('Nothing you tried notices when it is missing. It starts by itself, so nobody might notice for a long time.' if 'starts by itself' in without else f'Without it this fails: {short(without, 60)}.')
+    if since not in ('year','month'): out.append('Say yes only if you know who put it there. If you say no, it stays safe on the old disk and can still be fetched later.')
     if older: out.append(f'The version from a {older} ago does the work too.')
     return out
