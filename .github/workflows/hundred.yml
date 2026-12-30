@@ -1,0 +1,28 @@
+name: hundred servers
+on:
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  estate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        kind: [shop, books, api, desk]
+        first: [0, 5, 10, 15, 20]
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker version --format '{{.Server.Version}}'; docker build -q -t recovery-lab lab
+      - name: build five different servers
+        run: s=${{ matrix.first }}; bash world/estate/make.sh ${{ matrix.kind }} $s $((s+1)) $((s+2)) $((s+3)) $((s+4))
+      - name: recover them, with and without the idea
+        run: bash lab/all.sh "$(ls -d out/estate/*/ | sed 's#/$##' | tr '\n' ' ')" "gate walk" 3
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r-${{ matrix.kind }}-${{ matrix.first }}
+          path: |
+            out/*.json
+            out/*.log

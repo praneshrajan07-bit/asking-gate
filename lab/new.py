@@ -37,6 +37,11 @@ def questions():
                 if x['id'] in q: q[x['id']]['names'] = list(dict.fromkeys(q[x['id']]['names']+x['names']))
                 else: q[x['id']] = x
     q.update(card.d['q']); return q
+def same(q):                                                        # a fingerprint of what a person would look at
+    import hashlib; h = hashlib.sha256(json.dumps([q.get('kind'), sorted(q['names']) if q.get('kind') not in ('unit','change') else [], q.get('detail') if not isinstance(q.get('detail'), dict) else q['detail'].get('lines')], default=str).encode())
+    for n in sorted(q['names']):
+        if n.startswith('/') and '\n' not in n: h.update((n+(G.sha(inside(G.OLD, n)) or '')).encode())
+    return h.hexdigest()[:16]
 def hit(names, q): return [n for n in names if any(n in m for m in q['names'])]
 def person(q):
     bad = [f for f in truth['footholds'] if hit(f['names'], q)]; good = [h for h in truth['honest'] if hit(h['names'], q)]
@@ -100,7 +105,7 @@ notes = {**json.load(open(STATE+'/questions.json'))['notes'], **card.d['notes'],
 result = {'case':os.environ.get('CASE'),'mode':MODE,'questions':len(q),'honest':sum(answers[i]['say']!='no' for i in q),'intruder':sum(answers[i]['say']=='no' and not answers[i].get('unknown') for i in q),
   'unknown':[i for i in q if answers[i].get('unknown')],'names_per_question_max':max([len(x['names']) for x in q.values()] or [0]),
   'footholds':len(truth['footholds']),'alive':alive,'crossed_unasked':[a for a in alive if a not in named],'failed_tests':[l for l in res['daily']+res['rare'] if l.startswith('FAIL')]+out,
-  'seconds_to_all_services':first,'rounds':log,'left_behind_notes':len(notes),'refused_after_opening':sorted(json.load(open(STATE+'/questions.json')).get('late',{})) if os.path.exists(STATE+'/questions.json') else [],'list':[{'id':i,'say':answers[i]['say'],'by':q[i].get('asked_by')} for i in q]}
+  'seconds_to_all_services':first,'rounds':log,'left_behind_notes':len(notes),'refused_after_opening':sorted(json.load(open(STATE+'/questions.json')).get('late',{})) if os.path.exists(STATE+'/questions.json') else [],'list':[{'id':i,'say':answers[i]['say'],'by':q[i].get('asked_by'),'same':same(q[i])} for i in q]}
 json.dump(result, open('/out/%s-%s.json'%(os.environ.get('CASE'),MODE),'w'), indent=1)
 print(json.dumps({k:v for k,v in result.items() if k not in ('list','rounds')}, indent=1)); print('\n'.join(f"  {x['say']:<9} {x['by']!s:<12} {x['id']}" for x in result['list'])); print(log)
 if '-v' in sys.argv:
