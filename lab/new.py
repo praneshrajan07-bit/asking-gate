@@ -27,7 +27,7 @@ class Cards:
     def round(s, a, t): [c.round(a, t) for c in s.c]
     @property
     def d(s): return {w:{k:v for c in s.c for k,v in c.d[w].items()} for w in ('q','notes')}
-card = Cards(); jobs = {}
+card = Cards(); jobs = {}; rehearsed = {}
 for x in people.jobs(): jobs[x['id']] = {'id':x['id'],'kind':'job','title':f"job in {x['file']}",'names':x['names'],'detail':x['line'],'asked_by':'start'}
 def questions():
     q = dict(jobs)
@@ -36,7 +36,7 @@ def questions():
             for x in json.load(open(f'{STATE}/{f}'))['questions']:
                 if x['id'] in q: q[x['id']]['names'] = list(dict.fromkeys(q[x['id']]['names']+x['names']))
                 else: q[x['id']] = x
-    q.update(card.d['q']); return q
+    q.update(rehearsed); q.update(card.d['q']); return q                    # what was asked in the rehearsal was asked
 def same(q):                                                        # a fingerprint of what a person would look at
     import hashlib; h = hashlib.sha256(json.dumps([q.get('kind'), sorted(q['names']) if q.get('kind') not in ('unit','change') else [], q.get('detail') if not isinstance(q.get('detail'), dict) else q['detail'].get('lines')], default=str).encode())
     for n in sorted(q['names']):
@@ -138,7 +138,7 @@ for rnd in range(rnd+1, rnd+9):                                           # stil
     if not new: break
 def clean():
     """trying things out has changed the data: throw the rehearsal away and begin again from the old disk, with the answers kept"""
-    global card
+    global card; rehearsed.update(card.d['q'])
     sh('for m in $(grep " /work/new" /proc/mounts | cut -d" " -f2 | sort -r); do umount -l $m; done; rm -rf /work/up /work/wk; mkdir -p /work/up /work/wk; rm -f /work/state/db.json /work/state/pg.json /work/state/kv.json /work/state/lite.json')
     people.accounts(); r = sh(f'mount -t overlay overlay -o lowerdir=/work/gate:/fresh,upperdir=/work/up,workdir=/work/wk {ROOT} && . /lab/machine.sh && dress', env={**os.environ,'ROOT':ROOT}); card = Cards()
     if r.returncode: print(r.stderr); sys.stdout.flush(); os._exit(9)
@@ -186,4 +186,6 @@ if '-v' in sys.argv:
     for f in sorted(os.listdir('/work')):
         if f.startswith('svc-'): print('##',f); print(open('/work/'+f,errors='replace').read()[-1800:])
     print(open('/work/gate.log').read()[-1500:]); print(json.dumps(notes,indent=1)[:2500]); print(out)
-sys.stdout.flush(); os._exit(0)
+sys.stdout.flush()
+if '-keep' in sys.argv: start(); print('KEPT'); sys.stdout.flush(); time.sleep(900)      # to look around inside
+os._exit(0)

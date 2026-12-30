@@ -25,11 +25,15 @@ class Card:
                 if k in s.d['held'] and answers.get(k,{}).get('say') == 'yes': continue
                 t, nn = (n.split(' ',1) if kind=='routine' else (kind.upper(), n))
                 ddl = sql(f'SHOW CREATE {t} `{nn}`', d)[0:]; ddl = '\n'.join('\t'.join(r) for r in ddl); m = re.search(r'CREATE .*?(?=\t(?:utf8|latin)|$)', ddl, re.S)
-                s.d['held'][k] = [d, m.group(0) if m else ddl]; s.ask(k, kind, f'{kind} {n} in database {d}', [k, n], s.d['held'][k][1][:400]); sql(f'DROP {t} `{nn}`', d)
+                # taking it out also wipes who may use it and under which rules of speech it was written: keep both
+                how = sql(f"SELECT sql_mode,character_set_client,collation_connection FROM information_schema.{kind}s WHERE {kind}_schema='{esc(d)}' AND {kind}_name='{esc(nn)}'" + (f" AND routine_type='{t}'" if kind=='routine' else ''))
+                may = [f"GRANT EXECUTE ON {t} `{d}`.`{nn}` TO '{esc(u)}'@'{esc(h)}'" for u, h in sql(f"SELECT user,host FROM mysql.procs_priv WHERE db='{esc(d)}' AND routine_name='{esc(nn)}' AND routine_type='{t}' AND FIND_IN_SET('Execute',proc_priv)")] if kind=='routine' else []
+                s.d['held'][k] = [d, m.group(0) if m else ddl, how[0] if how else None, may]; s.ask(k, kind, f'{kind} {n} in database {d}', [k, n], '\n'.join([s.d['held'][k][1][:400]]+may)); sql(f'DROP {t} `{nn}`', d)
         have = {f'trigger:{d}.{n}' for d,n in sql("SELECT trigger_schema,trigger_name FROM information_schema.triggers")} | {f'event:{d}.{n}' for d,n in sql("SELECT event_schema,event_name FROM information_schema.events")} \
              | {f'routine:{d}.{n}' for d,n in sql("SELECT routine_schema,CONCAT(routine_type,' ',routine_name) FROM information_schema.routines")}
-        for k, (d, ddl) in s.d['held'].items():
-            if answers.get(k,{}).get('say') == 'yes' and k not in have: sql(f'DELIMITER //\n{ddl}//\n', d)
+        for k, (d, ddl, how, may) in s.d['held'].items():
+            if answers.get(k,{}).get('say') == 'yes' and k not in have:
+                sql((f"SET NAMES {how[1]} COLLATE {how[2]}; SET sql_mode='{esc(how[0])}';\n" if how else '')+f'DELIMITER //\n{ddl}//\nDELIMITER ;\n'+''.join(g+';\n' for g in may), d)
         # accounts of the database: only those whose password stands in something a person let through
         tokens = set(re.findall(r'''[^\s'"=;,()<>]{3,}''', crossed)) | set(x for t in re.findall(r'://([^\s\'"]+)', crossed) for x in re.split(r'[:@/]', t))
         hashes = {'*'+hashlib.sha1(hashlib.sha1(t.encode()).digest()).hexdigest().upper() for t in tokens}
