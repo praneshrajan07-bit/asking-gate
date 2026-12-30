@@ -4,11 +4,12 @@ A program's look-up is the question. Plain data crosses. What runs, or decides w
 crosses only when its maker vouches for it or a person has said yes. Everything else is as if it were not there."""
 import errno, hashlib, json, os, re, stat, sys, threading, time
 import kinds, makers
+from inside import inside, rd
 
 COPIES = [c for c in ('year','month') if os.path.isdir('/old/'+c)]          # older copies, oldest first
 OLD, FRESH, STATE = '/old/yesterday', '/fresh', '/work/state'
 FRESH_ONLY = re.compile(r'^/(proc|sys|dev|run|boot|tmp|var/tmp|var/run|var/lib/(dpkg|apt|systemd|pam)|var/cache|var/lock|usr/share/(mime|info)|etc/(alternatives|ld\.so))(/|$)|/__pycache__(/|$)|\.py[co]$')
-UNIT = [re.compile(r'^(.*/wp-content/(?:plugins|themes)/[^/]+)/.'), re.compile(r'^(/(?:opt|srv|usr/local/(?:lib|share)|home/[^/]+|root)/[^/]+)/.')]
+UNIT = [re.compile(r'^(.*/wp-content/(?:plugins|themes)/[^/]+)/.'), re.compile(r'^(/(?:opt|srv|usr/local/(?:lib|share)|home/[^/]+|root)/[^/]+)/.'), re.compile(r'^(/var/www/[^/]+)/.')]
 
 def sha(f):
     try:
@@ -30,13 +31,18 @@ def package_files(root):
 class Judge:
     def __init__(s, wait=True):
         s.own, s.conf = package_files(FRESH); s.makers = makers.Makers(OLD); s.wait = wait
-        s.q, s.memo, s.notes, s.answers, s.stamp, s.lock = {}, {}, {}, {}, 0, threading.RLock(); s.outside = False; s.late = {}; s.quiet = {}; s.left = set()
+        s.q, s.memo, s.notes, s.answers, s.stamp, s.lock = {}, {}, {}, {}, 0, threading.RLock(); s.outside = False; s.late = {}; s.quiet = {}; s.sqlite = {}; s.left = set()
         os.makedirs(STATE, exist_ok=True); s.originals = '/work/originals'; s.oldmaps = {}
     # ---- questions -----------------------------------------------------------------------------------------------
     def reload(s):
         try: m = os.stat(STATE+'/answers.json').st_mtime_ns
         except OSError: return
-        if m != s.stamp: s.answers = json.load(open(STATE+'/answers.json')); s.stamp = m; s.memo.clear()
+        if m == s.stamp: return
+        s.answers = json.load(open(STATE+'/answers.json')); s.stamp = m; s.memo.clear()
+        for x in s.q.values():                                                              # what was refused is not even listed any more
+            a = s.answers.get(x['id'])
+            for n in x['names'] if a else []:
+                if s.older(n, a, OLD+n) is None: s.memo[n] = None
     def changed(s):
         try: return os.stat(STATE+'/answers.json').st_mtime_ns != s.stamp
         except OSError: return False
@@ -49,7 +55,7 @@ class Judge:
         else: return s.answers.get(key)
         s.save(); return s.answers.get(key)
     def save(s):
-        t = STATE+'/q.tmp'; json.dump({'questions':list(s.q.values()),'notes':s.notes,'late':s.late,'quiet':list(s.quiet)}, open(t,'w'), indent=1); os.replace(t, STATE+'/questions.json')
+        t = STATE+'/q.tmp'; json.dump({'questions':list(s.q.values()),'notes':s.notes,'late':s.late,'quiet':list(s.quiet),'sqlite':list(s.sqlite)}, open(t,'w'), indent=1); os.replace(t, STATE+'/questions.json')
     def note(s, p, why):
         if p not in s.notes: s.notes[p] = why; s.save()
     # ---- history -------------------------------------------------------------------------------------------------
@@ -57,12 +63,12 @@ class Judge:
         """the oldest copy that already holds exactly these bytes"""
         h = sha(OLD+p)
         for c in COPIES:
-            if sha(f'/old/{c}{p}') == h: return c
+            if sha(inside(f'/old/{c}', p)) == h: return c
         return 'yesterday'
     def unit(s, p):
         for u in UNIT:
             m = u.match(p)
-            if m: return m.group(1)
+            if m and not (m.group(1).startswith('/var/www/') and '/wp-content/' not in m.group(1) and s.makers.wp_root(p)[0]): return m.group(1)
         return None
     # ---- the decision --------------------------------------------------------------------------------------------
     def decide(s, p, who='', outside=False):
@@ -89,7 +95,9 @@ class Judge:
         k = kinds.kind(p, real)
         if k == 'setting' and p.endswith('/.htaccess') and not os.path.exists(FRESH+'/usr/sbin/apache2'): return real
         if k == 'power': return s.power(p, real)
-        if k == 'data': return real
+        if k == 'data':
+            if kinds.head(real, 16) == b'SQLite format 3\0': s.sqlite[p] = 1; s.save()
+            return real
         if k == 'setting':
             lines = kinds.power_lines(p, open(real,errors='replace').read(), open(FRESH+p,errors='replace').read() if fresh else None)
             if lines == []:
@@ -113,7 +121,7 @@ class Judge:
         """turn an answer into a file"""
         if a is None or a.get('say') == 'no' or p in a.get('except', []): return None
         if a['say'] == 'yes': return real
-        f = f"/old/{a['say']}{p}"; return f if os.path.exists(f) else None
+        f = inside(f"/old/{a['say']}", p); return f if os.path.isfile(f) else None
     def single(s, kind, p, who, lines):
         since = s.since(p); d = {'since':since}
         if lines: d['lines'] = lines[:40]
@@ -121,7 +129,7 @@ class Judge:
         return s.older(p, s.ask(f'{kind}:{p}', kind, f'{kind} {p}', p, d, who), OLD+p)
     def piece(s, u, p, who):
         """a file inside something that is one thing: a plugin, a theme, an app folder"""
-        first = next((c for c in COPIES if os.path.isdir(f'/old/{c}{u}')), 'yesterday'); since = s.since(p)
+        first = next((c for c in COPIES if os.path.isdir(inside(f'/old/{c}', u))), 'yesterday'); since = s.since(p)
         if since == first: return s.older(p, s.ask(f'unit:{u}', 'unit', f'{u}, there since the copy "{first}"', p, {'since':first,'unit':u}, who), OLD+p)
         n = 0                                                                          # at most ten changed files in one question
         while True:
@@ -132,8 +140,9 @@ class Judge:
     def diff(s, p):
         import difflib
         for c in reversed(COPIES):
-            try: a = open(f'/old/{c}{p}', errors='replace').read().splitlines()
-            except OSError: continue
+            a = rd(f'/old/{c}', p)
+            if a is None: continue
+            a = a.splitlines()
             return [l[:200] for l in difflib.unified_diff(a, open(OLD+p, errors='replace').read().splitlines(), c, 'yesterday', n=0, lineterm='')][:40]
         return ['new file']
 

@@ -1,0 +1,1 @@
+{"services":[{"name":"web","run":". /etc/apache2/envvars; mkdir -p /run/apache2 /run/lock/apache2; exec apache2 -D FOREGROUND","user":"root","port":80}]}

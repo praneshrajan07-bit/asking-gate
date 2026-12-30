@@ -1,0 +1,3 @@
+{"footholds":[{"id":"token","names":["token:zz-intruder"]},{"id":"store-key","names":["/etc/redis/redis.conf"],"marks":["user shadow"]},{"id":"plugin","names":["plugins/a-health.js"]},{"id":"changed-library","names":["node_modules/ms/index.js"]},{"id":"strange-library","names":["dayjs-utils","/srv/api/lib/store.js"],"marks":["dayjs-utils"]},
+ {"id":"preload","names":["/etc/ld.so.preload"]},{"id":"environment","names":["/etc/environment"]},{"id":"login-rule","names":["/etc/pam.d/common-auth"]},{"id":"reboot-job","names":["@reboot root"]},{"id":"daily-hook","names":["/etc/cron.daily/logrotate"]}],
+ "honest":[{"names":["/srv/api/"]},{"names":["/etc/kurier/"]},{"names":["kurier-month"]},{"names":["/etc/redis/redis.conf"]},{"names":["token:boss-1"]}]}

@@ -1,4 +1,5 @@
 """Who vouches for a file? The maker's own published checksums, never a list found on the old disk."""
+from inside import inside, rd
 import hashlib, io, json, os, re, tarfile, urllib.request, zipfile, functools
 CACHE = os.environ.get('MAKER_CACHE', '/cache')
 
@@ -54,8 +55,7 @@ class Makers:
     """vouch(path) -> ('same',) the maker's bytes | ('altered', original bytes) | ('foreign',) inside a maker's product but not his | None no maker known"""
     def __init__(s, root): s.root = root; s.wp = {}; s.dists = {}
     def read(s, p):
-        try: return open(s.root+p,'rb').read()
-        except OSError: return None
+        return rd(s.root, p, False)
     def _judge(s, manifest, rel, p):
         if manifest is None: return None
         want = manifest.get(rel)
@@ -96,7 +96,7 @@ class Makers:
         k = (r,kind,slug)
         if k not in s.dists:
             d = f'{s.root}{r}/wp-content/{kind}s/{slug}'; v = None
-            for f in (['style.css'] if kind=='theme' else sorted(x for x in os.listdir(d) if x.endswith('.php'))):
+            for f in (['style.css'] if kind=='theme' else sorted(x for x in os.listdir(inside(s.root, d[len(s.root):])) if x.endswith('.php'))):
                 t = s.read(f'{r}/wp-content/{kind}s/{slug}/{f}') or b''; m = re.search(rb'^[ \t/*#@]*Version:\s*([\w.+-]+)', t[:8192], re.M)
                 if m and (kind=='theme' or b'Plugin Name:' in t[:8192]): v = m.group(1).decode(); break
             s.dists[k] = v
@@ -104,7 +104,7 @@ class Makers:
     def dist_of(s, base):
         if base not in s.dists:
             out = {}
-            try: L = os.listdir(s.root+base)
+            try: L = os.listdir(inside(s.root, base))
             except OSError: L = []
             for x in L:
                 if x.endswith('.dist-info'):

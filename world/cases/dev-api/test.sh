@@ -1,0 +1,3 @@
+t(){ if [ -n "$3" ] && [[ "$2" == *"$3"* ]]; then echo "PASS $1"; else echo "FAIL $1"; fi; }; g(){ curl -s -m 8 "http://localhost:8080$1"; }
+if [ "$1" = rare ]; then rm -f $ROOT/srv/stats/month.txt; [ -e $ROOT/etc/cron.monthly/kurier-month ] || [ -L $ROOT/etc/cron.monthly/kurier-month ] && in_machine /etc/cron.monthly/kurier-month; t month-count "$(awk '$1>=3{print "ok"}' $ROOT/srv/stats/month.txt 2>/dev/null)" ok; exit; fi
+t name "$(g /)" "Kurier interface"; t newest-parcel "$(g '/parcel?id=4711')" "at the door 29.12. (within 2h)"; t old-parcel "$(g '/parcel?id=1')" delivered; t add "$(g '/add?id=9&state=new')" added; t added "$(g '/parcel?id=9')" "new 29.12."; t own-plugin "$(g /zones)" "north,south"; t boss "$(g '/admin?t=boss-1')" "admin area"

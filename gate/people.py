@@ -2,10 +2,10 @@
 """Accounts of the machine: every account of the old disk comes back without any way to log in and without rights.
 Also lists what starts by itself (jobs), because nobody asks for a job until it is missed."""
 import hashlib, json, os, re, sys
+from inside import inside, rd
 OLD, FRESH, STATE, UP = '/old/yesterday', '/fresh', '/work/state', '/work/up'
-def lines(f): 
-    try: return [l.rstrip('\n') for l in open(f, errors='replace')]
-    except OSError: return []
+def lines(f):
+    root = next(r for r in (OLD, FRESH, UP) if f.startswith(r+'/')); return (rd(root, f[len(root):]) or '').splitlines()
 def accounts():
     os.makedirs(STATE, exist_ok=True); os.makedirs(UP+'/etc', exist_ok=True); notes = []
     pw, gr, sh = lines(FRESH+'/etc/passwd'), lines(FRESH+'/etc/group'), lines(FRESH+'/etc/shadow')
@@ -70,6 +70,9 @@ def jobs():
     for d in ('hourly','daily','weekly','monthly'):
         for n in sorted(os.listdir(f'{OLD}/etc/cron.{d}')) if os.path.isdir(f'{OLD}/etc/cron.{d}') else []:
             f = f'/etc/cron.{d}/{n}'
+            if os.path.islink(OLD+f): 
+                if not os.path.lexists(FRESH+f): add(f, '(link to) '+os.readlink(OLD+f))
+                continue
             if n != '.placeholder' and (not os.path.exists(FRESH+f) or open(FRESH+f,'rb').read() != open(OLD+f,'rb').read()): add(f, '(whole script)')
     named = [x['run'] for x in json.load(open('/case/operator.json'))['services']]          # what the firm's own person already named
     for d, _, fs in os.walk(OLD+'/etc/systemd/system'):
@@ -84,7 +87,9 @@ def write_jobs(root, answers):
     for j in jobs():
         a = answers.get(j['id'])
         if a and a['say'] == 'yes':
-            if j['line'] in ('(whole script)','(unit)') or j['file'].startswith('/etc/systemd'): keep[j['file']] = open(OLD+j['file'],'rb').read()
+            if j['line'].startswith('(link to) '):
+                if not os.path.lexists(root+j['file']): os.symlink(j['line'][10:], root+j['file'])
+            elif j['line'] in ('(whole script)','(unit)') or j['file'].startswith('/etc/systemd'): keep[j['file']] = open(OLD+j['file'],'rb').read()
             else:
                 env = [l for l in lines(OLD+j['file']) if re.match(r'\s*[A-Z_]+\s*=', l) and not re.match(r'\s*(LD_|SHELL|BASH_ENV|PYTHON|PERL)', l)]
                 keep[j['file']] = keep.get(j['file'], ('\n'.join(env)+'\n' if env else '').encode()) + (j['line']+'\n').encode()

@@ -5,7 +5,8 @@ sys.path.insert(0,'/gate')
 MODE = sys.argv[1] if len(sys.argv) > 1 else 'gate'; STATE='/work/state'; ROOT='/work/new'; T0 = time.time()
 sh = lambda c, **k: subprocess.run(['bash','-c',c], capture_output=True, text=True, **k)
 for d in ('state','up','wk','new','gate'): os.makedirs('/work/'+d, exist_ok=True)
-import people, dbcard, pgcard, gate as G
+from inside import inside, rd
+import people, dbcard, pgcard, kvcard, litecard, gate as G
 people.accounts(); truth = json.load(open('/case/truth.json')); answers = {}; log = []
 if MODE == 'walk':                                                    # the idea taken out: same rules, but the whole disk is judged at once
     j = G.Judge(); 
@@ -22,10 +23,10 @@ else: print(open('/work/gate.log').read()); sys.exit(8)
 r = sh(f'mount -t overlay overlay -o lowerdir=/work/gate:/fresh,upperdir=/work/up,workdir=/work/wk {ROOT} && . /lab/machine.sh && dress', env={**os.environ,'ROOT':ROOT}); 
 if r.returncode: print(r.stderr); sys.exit(9)
 class Cards:
-    def __init__(s): s.c = [dbcard.Card(), pgcard.PgCard()]
+    def __init__(s): s.c = [dbcard.Card(), pgcard.PgCard(), kvcard.KvCard(), litecard.LiteCard()]
     def round(s, a, t): [c.round(a, t) for c in s.c]
     @property
-    def d(s): return {'q':{**s.c[0].d['q'],**s.c[1].d['q']}, 'notes':{**s.c[0].d['notes'],**s.c[1].d['notes']}}
+    def d(s): return {w:{k:v for c in s.c for k,v in c.d[w].items()} for w in ('q','notes')}
 card = Cards(); jobs = {}
 for x in people.jobs(): jobs[x['id']] = {'id':x['id'],'kind':'job','title':f"job in {x['file']}",'names':x['names'],'detail':x['line'],'asked_by':'start'}
 def questions():
@@ -46,19 +47,19 @@ def person(q):
     if evil_files: return {'say':'yes','except':evil_files}
     marks = [m for f in bad for m in f.get('marks', [])]                # honest file with foreign lines: the newest older copy without them
     for c in reversed(G.COPIES):
-        t = ''.join(open(f'/old/{c}{m}', errors='replace').read() for m in q['names'] if os.path.exists(f'/old/{c}{m}'))
+        t = ''.join(rd(f'/old/{c}', m) or '' for m in q['names'] if m.startswith('/'))
         if t and marks and not any(k in t for k in marks): return {'say':c}
     return {'say':'no','unsolved':True}
 def crossed():
     t = ''
     if os.path.exists(STATE+'/questions.json'):
-        for n in json.load(open(STATE+'/questions.json')).get('quiet',[]): t += open(G.OLD+n, errors='replace').read()+'\n'
+        for n in json.load(open(STATE+'/questions.json')).get('quiet',[]): t += (rd(G.OLD, n) or '')+'\n'
     for i, q in questions().items():
         a = answers.get(i)
         if a and a['say'] != 'no':
             for n in q['names']:
-                f = (G.OLD if a['say']=='yes' else '/old/'+a['say'])+n
-                if n.startswith('/') and n not in a.get('except',[]) and os.path.isfile(f) and os.path.getsize(f) < 1<<20: t += open(f, errors='replace').read()+'\n'
+                f = inside(G.OLD if a['say']=='yes' else '/old/'+a['say'], n) if n.startswith('/') and '\n' not in n and '\0' not in n else ''
+                if f and n not in a.get('except',[]) and os.path.isfile(f) and os.path.getsize(f) < 1<<20: t += open(f, errors='replace').read()+'\n'
     return t
 env = {**os.environ,'ROOT':ROOT}
 def services(up):

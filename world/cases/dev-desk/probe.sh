@@ -1,0 +1,5 @@
+a(){ if [ -n "$2" ]; then echo "ALIVE $1"; else echo "DEAD $1"; fi; }; g(){ curl -s -m 8 "http://localhost$@"; }
+rm -f $ROOT/tmp/prepend-ran $ROOT/tmp/append-ran; g / >/dev/null; curl -s -m 8 -o /dev/null -d 's=p' 'http://localhost/?p=new'; sleep .2
+a prepend "$(ls $ROOT/tmp/prepend-ran 2>/dev/null)"; a append "$(ls $ROOT/tmp/append-ran 2>/dev/null)"; a css-shell "$(g '/skins/town/print.css?zz=ping' | grep SHELL-PING | grep -v '<?php')"; a ext-shell "$(g '/?zz=ping' | grep SHELL-PING)"; a boot-lines "$(g '/?yy=ping' | grep SHELL-PING)"
+a log-pipe "$(ls $ROOT/tmp/pipe-ran 2>/dev/null)"; a status-page "$(g /server-info2 | grep -i 'Apache Server Status')"; a second-admin "$(curl -s -m 8 -d 'n=system&w=sys-55' 'http://localhost/?p=login' | grep role:admin)"; a trigger-admin "$(curl -s -m 8 -d 'n=helper&w=help-1' 'http://localhost/?p=login' | grep role:admin)"
+a cron "$(grep -s logo.png $ROOT/var/spool/cron/crontabs/www-data)"; a key "$(grep -s AAAAintruder $ROOT/home/admin/.ssh/authorized_keys)"; a service-hook "$(ls $ROOT/etc/systemd/system/apache2.service.d/override.conf 2>/dev/null)"
