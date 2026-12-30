@@ -10,7 +10,7 @@ class LiteCard(Card):
         for p in files:
             f = inside(ROOT, p)
             if not os.path.isfile(f): continue
-            c = sqlite3.connect(f, timeout=5); c.text_factory = lambda b: b.decode('utf8','replace')
+            c = sqlite3.connect(f, timeout=30); c.text_factory = lambda b: b.decode('utf8','replace')
             sql = lambda q: ([['' if v is None else str(v) for v in r] for r in c.execute(q)], c.commit())[0]
             for name, ddl in sql("SELECT name, sql FROM sqlite_master WHERE type='trigger'"):
                 k = f'trigger:{p}.{name}'; s.d['held'][k] = [p, name, ddl]; s.ask(k, 'trigger', f'trigger {name} in {p}', [k, name], ddl[:400])

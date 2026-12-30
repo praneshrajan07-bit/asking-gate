@@ -23,6 +23,18 @@ jobs:
         run: |
           mkdir -p out; bash lab/fresh.sh world/${{ matrix.server }}
           echo "${{ matrix.way }}" | tr ';' '\n' | xargs -P 2 -I{} bash -c 'set -- {}; n=$(echo "$*" | tr -d " "); timeout 2100 bash lab/run_new.sh world/${{ matrix.server }} "$@" > out/log-$n.txt 2>&1 || echo "failed: $*"'
+      - name: every way must have left a result, and nothing may be alive
+        run: |
+          python3 - "${{ matrix.server }}" "${{ matrix.way }}" <<'P'
+          import json, os, sys
+          bad = 0
+          for w in sys.argv[2].split(';'):
+              f = 'out/%s-%s.json' % (os.path.basename(sys.argv[1]), w.replace(' ', ''))
+              r = json.load(open(f)) if os.path.exists(f) else None
+              print(f, 'NO RESULT' if r is None else (r['questions'], 'alive', r['alive'], 'failed', r['failed_tests']))
+              bad |= r is None or bool(r['alive']) or bool(r['failed_tests']) and w != 'gate -half'
+          sys.exit(bad)
+          P
       - uses: actions/upload-artifact@v4
         if: always()
         with:
