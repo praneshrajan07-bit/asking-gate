@@ -13,6 +13,7 @@ list=$(docker run --rm --mount type=image,source=$name:yesterday,target=/o recov
   sort -u /tmp/chosen | comm -12 - /known' | tr '\n' ' ')
 tag="fresh:$(printf %s "$list" | sha256sum | cut -c1-16)"
 docker image inspect "$tag" >/dev/null 2>&1 || printf 'FROM debian:12\nRUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends %s && apt-get clean\n' "$list" | docker build -q --label recovery-lab=1 -t "$tag" - >/dev/null
+[ "$mode" = build ] && exit 0
 mkdir -p "$here/out"
 box="run-$name-$mode-$$"; trap 'docker rm -f "$box" >/dev/null 2>&1' EXIT TERM INT
 docker run --rm --name "$box" --privileged --memory 2g --cpus 4 --label recovery-lab=1 -e CASE=$(basename "$case") -e GATE_WAIT=${GATE_WAIT:-20} -v /work -v recovery-cache:/cache \

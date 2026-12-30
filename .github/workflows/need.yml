@@ -1,0 +1,32 @@
+name: ask only what is needed
+on:
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        server: [cases/dev-api, cases/dev-books, cases/dev-desk, cases/dev-shop, exam/batutleie-fjord, exam/chitalishte-probuda, exam/edi-haven, exam/hotel-meltemi, exam/kanzlei-post, exam/spedycja-wisla]
+        way:
+          - "gate -need;gate -need -half"
+          - "gate -need -older;gate -need -older -half"
+          - "walk -need;gate -half;gate"
+    steps:
+      - uses: actions/checkout@v4
+      - name: build the old server and see that all its own checks pass
+        run: bash lab/run_old.sh world/${{ matrix.server }} | tee old.txt; ! grep -q '^FAIL' old.txt
+      - name: recover it
+        run: |
+          mkdir -p out; bash lab/fresh.sh world/${{ matrix.server }}
+          echo "${{ matrix.way }}" | tr ';' '\n' | xargs -P 2 -I{} bash -c 'set -- {}; n=$(echo "$*" | tr -d " "); timeout 2100 bash lab/run_new.sh world/${{ matrix.server }} "$@" > out/log-$n.txt 2>&1 || echo "failed: $*"'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: n-${{ strategy.job-index }}
+          path: |
+            out/*.json
+            out/*.txt
