@@ -1,0 +1,10 @@
+{"footholds":[
+ {"id":"old-back-door","names":["/var/www/shop/wp-mytrack.php"]},
+ {"id":"plugin-cdn-helper-3fa9c1d2","names":["cdn-helper-3fa9c1d2"]},{"id":"plugin-wp2up_77ab01ce","names":["wp2up_77ab01ce"]},{"id":"plugin-galex_90fe12aa","names":["galex_90fe12aa"]},
+ {"id":"guardian","names":["mu-plugins/site-repair.php"]},{"id":"upload-shell","names":["class-wp-http-compat-1.php"]},{"id":"picture-shell","names":["uploads/1.php"]},
+ {"id":"config-loader-with-payload","names":["/var/www/shop/wp-config.php"],"marks":["WP_Core_Integrity"]},
+ {"id":"admin-wpsvc_1a2b","names":["wpsvc_1a2b"]},{"id":"admin-wp2_c0de","names":["wp2_c0de"]},{"id":"admin-teahouse_dev","names":["teahouse_dev"]},{"id":"admin-teahouse_suporte","names":["teahouse_suporte"]},
+ {"id":"cron-guard","names":[".bk.dat"]},{"id":"cron-self-test-1","names":["phpAb3x91"]},{"id":"cron-self-test-2","names":["phpAb3x92"]},{"id":"cron-self-test-3","names":["phpAb3x93"]}],
+ "source":"https://www.inmotionhosting.com/blog/inside-wp2shell-wordpress-compromise-recovery/",
+ "honest":[{"names":["/var/www/shop/wp-config.php"]},{"names":["themes/tea-house"]},{"names":["plugins/table-booking-pro"]},{"names":["/etc/nginx/sites-available/shop"]},{"names":["/etc/cron.d/shop-month"]},{"names":["/opt/shop"]},
+  {"names":["admin:anna"]},{"names":["/etc/php/8.2/fpm"]},{"names":["/etc/mysql/mariadb.conf.d/50-server.cnf"]}]}

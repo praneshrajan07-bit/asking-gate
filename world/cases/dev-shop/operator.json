@@ -1,0 +1,3 @@
+{"services":[{"name":"db","run":"mariadbd-safe","user":"root","port":3306},
+ {"name":"php","run":"php-fpm8.2 -F","user":"root"},
+ {"name":"web","run":"nginx -g 'daemon off;'","user":"root","port":80}]}
